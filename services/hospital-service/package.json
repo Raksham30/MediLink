@@ -1,0 +1,24 @@
+{
+  "name": "medilink-hospital-service",
+  "version": "1.0.0",
+  "description": "Hospital microservice for MediLink hospital appointment booking platform",
+  "main": "src/server.js",
+  "scripts": {
+    "start": "node src/server.js",
+    "dev": "nodemon src/server.js",
+    "seed:hospital": "node src/scripts/seedHospital.js"
+  },
+  "dependencies": {
+    "cors": "^2.8.5",
+    "dotenv": "^16.4.7",
+    "express": "^4.21.1",
+    "helmet": "^8.0.0",
+    "mongoose": "^8.8.4",
+    "morgan": "^1.10.0"
+  },
+  "devDependencies": {
+    "nodemon": "^3.1.7"
+  },
+  "keywords": ["hospital", "microservice", "medilink"],
+  "license": "ISC"
+}
