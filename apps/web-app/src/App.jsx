@@ -1,6 +1,155 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 
-const API_BASE_URL = import.meta.env.VITE_AUTH_API_URL || 'http://localhost:5001';
+const AUTH_API_URL = import.meta.env.VITE_AUTH_API_URL || 'http://localhost:5001';
+const HOSPITAL_API_URL = import.meta.env.VITE_HOSPITAL_API_URL || 'http://localhost:5002';
+const APPOINTMENT_API_URL = import.meta.env.VITE_APPOINTMENT_API_URL || 'http://localhost:5003';
+
+function AdminPanel() {
+  const [hospitals, setHospitals] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(null);
+
+  useEffect(() => {
+    const fetchHospitals = async () => {
+      try {
+        const res = await fetch(`${HOSPITAL_API_URL}/api/hospitals`);
+        const data = await res.json();
+        if (!res.ok) {
+          throw new Error(data.message || 'Failed to fetch hospitals');
+        }
+        setHospitals(data.data || []);
+      } catch (err) {
+        setError(err.message);
+      } finally {
+        setLoading(false);
+      }
+    };
+    fetchHospitals();
+  }, []);
+
+  if (loading) return <div style={{ margin: '1rem 0' }}>Loading hospitals...</div>;
+  if (error) return <div className="error-banner">Failed to load hospitals: {error}</div>;
+
+  return (
+    <div style={{ marginTop: '2rem' }}>
+      <h2>All Registered Hospitals</h2>
+      {hospitals.length === 0 ? (
+        <p>No hospitals found in the database.</p>
+      ) : (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '1.5rem', marginTop: '1rem' }}>
+          {hospitals.map((hospital) => (
+            <div key={hospital._id} className="hospital-card" style={{ border: '1px solid #e2e8f0', padding: '1.5rem', borderRadius: '8px', backgroundColor: '#f8fafc' }}>
+              <h3 style={{ margin: '0 0 0.5rem 0', color: '#1e293b' }}>{hospital.name}</h3>
+              <p style={{ margin: '0 0 1rem 0', color: '#64748b' }}><strong>Address:</strong> {hospital.address || 'N/A'}</p>
+              
+              <h4 style={{ margin: '0 0 0.5rem 0', color: '#475569' }}>Doctors assigned:</h4>
+              {hospital.doctors && hospital.doctors.length > 0 ? (
+                <ul style={{ margin: 0, paddingLeft: '1.25rem', color: '#334155' }}>
+                  {hospital.doctors.map((doctor) => (
+                    <li key={doctor.doctorId} style={{ marginBottom: '0.25rem' }}>
+                      <strong>{doctor.name}</strong> — <span style={{ color: '#4f46e5' }}>{doctor.specialization}</span> (ID: <code style={{ fontSize: '0.8rem' }}>{doctor.doctorId}</code>)
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p style={{ margin: 0, color: '#94a3b8', fontStyle: 'italic' }}>No doctors assigned</p>
+              )}
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function DoctorPanel({ doctorId }) {
+  const [hospital, setHospital] = useState(null);
+  const [appointments, setAppointments] = useState([]);
+  const [loadingHospital, setLoadingHospital] = useState(true);
+  const [loadingAppointments, setLoadingAppointments] = useState(true);
+  const [hospitalError, setHospitalError] = useState(null);
+  const [appointmentsError, setAppointmentsError] = useState(null);
+
+  useEffect(() => {
+    const fetchHospital = async () => {
+      try {
+        const res = await fetch(`${HOSPITAL_API_URL}/api/hospitals/by-doctor/${doctorId}`);
+        const data = await res.json();
+        if (!res.ok) {
+          throw new Error(data.message || 'No hospital assigned');
+        }
+        setHospital(data.data);
+      } catch (err) {
+        setHospitalError(err.message);
+      } finally {
+        setLoadingHospital(false);
+      }
+    };
+
+    const fetchAppointments = async () => {
+      try {
+        const res = await fetch(`${APPOINTMENT_API_URL}/api/appointments/doctor/${doctorId}`);
+        const data = await res.json();
+        if (!res.ok) {
+          throw new Error(data.message || 'Failed to fetch appointments');
+        }
+        setAppointments(data.data || []);
+      } catch (err) {
+        setAppointmentsError(err.message);
+      } finally {
+        setLoadingAppointments(false);
+      }
+    };
+
+    if (doctorId) {
+      fetchHospital();
+      fetchAppointments();
+    }
+  }, [doctorId]);
+
+  return (
+    <div style={{ marginTop: '2rem', display: 'flex', flexDirection: 'column', gap: '2rem' }}>
+      <div style={{ border: '1px solid #e2e8f0', padding: '1.5rem', borderRadius: '8px', backgroundColor: '#f8fafc' }}>
+        <h2 style={{ margin: '0 0 1rem 0', color: '#1e293b' }}>Your Assigned Hospital</h2>
+        {loadingHospital ? (
+          <p>Loading hospital details...</p>
+        ) : hospitalError ? (
+          <p style={{ color: '#dc2626', margin: 0 }}><strong>Status:</strong> {hospitalError}</p>
+        ) : hospital ? (
+          <div>
+            <p style={{ margin: '0 0 0.5rem 0' }}><strong>Name:</strong> {hospital.name}</p>
+            <p style={{ margin: 0 }}><strong>Address:</strong> {hospital.address || 'N/A'}</p>
+          </div>
+        ) : (
+          <p style={{ margin: 0 }}>No hospital assigned</p>
+        )}
+      </div>
+
+      <div style={{ border: '1px solid #e2e8f0', padding: '1.5rem', borderRadius: '8px', backgroundColor: '#f8fafc' }}>
+        <h2 style={{ margin: '0 0 1rem 0', color: '#1e293b' }}>Your Appointments</h2>
+        {loadingAppointments ? (
+          <p>Loading appointments...</p>
+        ) : appointmentsError ? (
+          <p style={{ color: '#dc2626', margin: 0 }}>Failed to load appointments: {appointmentsError}</p>
+        ) : (
+          <div>
+            {appointments.length === 0 ? (
+              <p style={{ margin: 0, fontStyle: 'italic', color: '#64748b' }}>No appointments yet</p>
+            ) : (
+              <ul style={{ margin: 0, paddingLeft: '1.25rem' }}>
+                {appointments.map((appt) => (
+                  <li key={appt._id} style={{ marginBottom: '0.5rem' }}>
+                    <strong>Date:</strong> {new Date(appt.date).toLocaleString()} | <strong>Patient ID:</strong> <code style={{ fontSize: '0.8rem' }}>{appt.patientId}</code> | <strong>Status:</strong> <span className={`badge ${appt.status}`}>{appt.status}</span>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
 
 export default function App() {
   const [accessToken, setAccessToken] = useState(null);
@@ -23,7 +172,7 @@ export default function App() {
   // Fetch current user info with JWT access token
   const fetchUserInfo = async (token) => {
     try {
-      const res = await fetch(`${API_BASE_URL}/api/auth/me`, {
+      const res = await fetch(`${AUTH_API_URL}/api/auth/me`, {
         method: 'GET',
         headers: {
           'Authorization': `Bearer ${token}`,
@@ -54,7 +203,7 @@ export default function App() {
     setMessage(null);
 
     try {
-      const res = await fetch(`${API_BASE_URL}/api/auth/login`, {
+      const res = await fetch(`${AUTH_API_URL}/api/auth/login`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         credentials: 'include', // Critical for httpOnly refresh cookie
@@ -91,7 +240,7 @@ export default function App() {
     setMessage(null);
 
     try {
-      const res = await fetch(`${API_BASE_URL}/api/auth/register`, {
+      const res = await fetch(`${AUTH_API_URL}/api/auth/register`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         credentials: 'include',
@@ -131,7 +280,7 @@ export default function App() {
   const handleLogout = async () => {
     setLoading(true);
     try {
-      await fetch(`${API_BASE_URL}/api/auth/logout`, {
+      await fetch(`${AUTH_API_URL}/api/auth/logout`, {
         method: 'POST',
         credentials: 'include', // Clear refresh token cookie
       });
@@ -152,7 +301,7 @@ export default function App() {
     return (
       <div className="container">
         <h1>Welcome, {roleCapitalized}</h1>
-        <p className="subtitle">Auth Service End-to-End Verification Screen</p>
+        <p className="subtitle">MediLink Role-Specific Dashboard</p>
 
         {error && <div className="error-banner">{error}</div>}
 
@@ -166,9 +315,19 @@ export default function App() {
           <p><strong>User ID:</strong> <code style={{ fontSize: '0.8rem' }}>{user.id}</code></p>
         </div>
 
+        {/* Role-Specific Panels */}
+        {user.role === 'admin' && <AdminPanel />}
+        {user.role === 'doctor' && <DoctorPanel doctorId={user.id} />}
+        {user.role === 'patient' && (
+          <div style={{ marginTop: '2rem', padding: '1.5rem', border: '1px solid #e2e8f0', borderRadius: '8px', backgroundColor: '#f8fafc' }}>
+            <h2 style={{ margin: '0 0 0.5rem 0', color: '#1e293b' }}>Patient Dashboard</h2>
+            <p style={{ margin: 0, color: '#64748b' }}>Welcome to the patient panel! Hospital and appointment booking features are coming soon.</p>
+          </div>
+        )}
+
         <button
           className="submit-btn"
-          style={{ backgroundColor: '#dc2626' }}
+          style={{ backgroundColor: '#dc2626', marginTop: '2rem' }}
           onClick={handleLogout}
           disabled={loading}
         >
