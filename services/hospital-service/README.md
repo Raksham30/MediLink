@@ -174,6 +174,7 @@ All endpoints are prefixed with `/api/hospitals`.
     "_id": "64f1a2b3c4d5e6f7a8b9c0d1",
     "name": "MediLink General Hospital",
     "address": "123 Healthcare Blvd, Medical District, NY 10001",
+    "adminId": "64f1a2b3c4d5e6f7a8b9c001",
     "departments": [
       "General Medicine",
       "Cardiology",
@@ -193,6 +194,91 @@ All endpoints are prefixed with `/api/hospitals`.
 
 ---
 
+### 4. Get Hospitals by Admin ID
+
+**`GET /api/hospitals/by-admin/:adminId`**
+
+**Response (200 OK):**
+```json
+{
+  "success": true,
+  "count": 1,
+  "data": [
+    {
+      "_id": "64f1a2b3c4d5e6f7a8b9c0d1",
+      "name": "MediLink General Hospital",
+      "address": "123 Healthcare Blvd, Medical District, NY 10001",
+      "adminId": "64f1a2b3c4d5e6f7a8b9c001",
+      "departments": [
+        "General Medicine",
+        "Cardiology",
+        "Neurology",
+        "Pediatrics"
+      ],
+      "doctors": [
+        {
+          "doctorId": "64f1a2b3c4d5e6f7a8b9c0a1",
+          "name": "Dr. John Smith",
+          "specialization": "Cardiology"
+        }
+      ]
+    }
+  ]
+}
+```
+
+---
+
+### 5. Add Doctor to Hospital
+
+**`POST /api/hospitals/:hospitalId/doctors`**
+
+**Request Body:**
+```json
+{
+  "doctorId": "64f1a2b3c4d5e6f7a8b9c0a2",
+  "name": "Dr. Alice Green",
+  "specialization": "Cardiology"
+}
+```
+
+**Response (201 Created):**
+```json
+{
+  "success": true,
+  "message": "Doctor successfully added to hospital",
+  "data": { ... }
+}
+```
+
+**Error Responses:**
+- `400 Bad Request`: Missing `doctorId` or `name`
+- `404 Not Found`: Hospital not found
+- `409 Conflict`: Doctor already assigned to this hospital
+
+---
+
+### 6. Remove Doctor from Hospital
+
+**`DELETE /api/hospitals/:hospitalId/doctors/:doctorId`**
+
+Removes the doctor from this hospital's `doctors` array without deleting their account in `auth-service`.
+
+**Response (200 OK):**
+```json
+{
+  "success": true,
+  "message": "Doctor successfully removed from hospital",
+  "data": { ... }
+}
+```
+
+**Error Responses:**
+- `404 Not Found`: Hospital or Doctor not found in this hospital
+
+---
+
 ## Doctor-Hospital Denormalization
 
 Because `hospital-db` and `auth-db` are separate microservice databases, doctor profile information (`doctorId`, `name`, `specialization`) is denormalized directly inside the `Hospital` model's `doctors` array. This enables fast single-query hospital lookups without requiring cross-service database joins or synchronous HTTP calls during read operations.
+

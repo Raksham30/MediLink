@@ -38,8 +38,9 @@ const seedHospital = async () => {
     });
     const AuthUser = authConn.model('User', authUserSchema);
 
-    // 3. Query doctor user from Auth DB
+    // 3. Query doctor and admin users from Auth DB
     const doctorUser = await AuthUser.findOne({ email: 'doc@gmail.com' });
+    const adminUser = await AuthUser.findOne({ email: 'admin@gmail.com' });
 
     if (!doctorUser) {
       console.error('\n❌ Doctor account "doc@gmail.com" not found in auth-db!');
@@ -52,7 +53,11 @@ const seedHospital = async () => {
 
     const doctorIdStr = doctorUser._id.toString();
     const doctorName = doctorUser.name || 'Dr. John Smith';
+    const adminIdStr = adminUser ? adminUser._id.toString() : null;
     console.log(`Found doctor in auth-db: ${doctorName} [ID: ${doctorIdStr}]`);
+    if (adminIdStr) {
+      console.log(`Found admin in auth-db: ${adminUser.name} [ID: ${adminIdStr}]`);
+    }
 
     // 4. Seed or update MediLink General Hospital in Hospital DB
     const hospitalName = 'MediLink General Hospital';
@@ -69,20 +74,22 @@ const seedHospital = async () => {
         name: hospitalName,
         address: '123 Healthcare Blvd, Medical District, NY 10001',
         departments: ['General Medicine', 'Cardiology', 'Neurology', 'Pediatrics'],
+        adminId: adminIdStr,
         doctors: [doctorEntry],
       });
       console.log(`✅ Created hospital: "${hospital.name}" [ID: ${hospital._id}] with Doctor: ${doctorName}`);
     } else {
+      if (adminIdStr && hospital.adminId !== adminIdStr) {
+        hospital.adminId = adminIdStr;
+      }
       // Check if doctor is already in doctors array
       const doctorExists = hospital.doctors.some((d) => d.doctorId === doctorIdStr);
 
       if (!doctorExists) {
         hospital.doctors.push(doctorEntry);
-        await hospital.save();
-        console.log(`✅ Added doctor "${doctorName}" to existing hospital: "${hospital.name}"`);
-      } else {
-        console.log(`⏭  Doctor "${doctorName}" already present in hospital: "${hospital.name}"`);
       }
+      await hospital.save();
+      console.log(`✅ Updated existing hospital: "${hospital.name}" (Admin: ${adminIdStr})`);
     }
 
     console.log('\nHospital seeding completed successfully.\n');

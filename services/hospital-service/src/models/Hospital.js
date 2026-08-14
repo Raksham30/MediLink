@@ -32,6 +32,10 @@ const hospitalSchema = new mongoose.Schema(
       trim: true,
       default: '',
     },
+    adminId: {
+      type: String,
+      trim: true,
+    },
     departments: {
       type: [String],
       default: ['General Medicine', 'Cardiology', 'Pediatrics'],
