@@ -54,6 +54,14 @@ export default function App() {
               </ProtectedRoute>
             }
           />
+          <Route
+            path="/admin/hospitals/:hospitalId"
+            element={
+              <ProtectedRoute allowedRoles={['admin']}>
+                <HospitalDetail />
+              </ProtectedRoute>
+            }
+          />
 
           {/* Doctor Protected Route */}
           <Route

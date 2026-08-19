@@ -40,6 +40,323 @@ const CHART_COLORS = [
   '#6366f1',
 ];
 
+function DashboardHospitalCard({ hospital, onDoctorAdded, navigate }) {
+  const [doctorId, setDoctorId] = useState('');
+  const [name, setName] = useState('');
+  const [specialization, setSpecialization] = useState('');
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState(null);
+  const [is409, setIs409] = useState(false);
+  const [success, setSuccess] = useState(null);
+
+  const handleAddDoctor = async (e) => {
+    e.preventDefault();
+    setError(null);
+    setIs409(false);
+    setSuccess(null);
+
+    if (!doctorId.trim() || !name.trim()) {
+      setError('Doctor ID and Doctor Name are required');
+      return;
+    }
+
+    setSubmitting(true);
+
+    try {
+      const payload = {
+        doctorId: doctorId.trim(),
+        name: name.trim(),
+      };
+      if (specialization.trim()) {
+        payload.specialization = specialization.trim();
+      }
+
+      const res = await fetch(`${HOSPITAL_API_URL}/api/hospitals/${hospital._id}/doctors`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify(payload),
+      });
+
+      const data = await res.json();
+
+      if (!res.ok) {
+        if (res.status === 409) {
+          setIs409(true);
+          throw new Error(data.message || 'Doctor is already assigned to this hospital');
+        }
+        throw new Error(data.message || 'Failed to add doctor');
+      }
+
+      setSuccess(data.message || 'Doctor successfully added');
+      setDoctorId('');
+      setName('');
+      setSpecialization('');
+      if (onDoctorAdded) await onDoctorAdded();
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  return (
+    <div
+      style={{
+        background: '#ffffff',
+        border: '1px solid #e2e8f0',
+        borderRadius: '16px',
+        padding: '24px',
+        boxShadow: '0 2px 8px rgba(15, 23, 42, 0.04)',
+        display: 'flex',
+        flexDirection: 'column',
+        justifyContent: 'space-between',
+      }}
+    >
+      <div>
+        <div
+          style={{
+            display: 'flex',
+            justifyContent: 'space-between',
+            alignItems: 'flex-start',
+            gap: '15px',
+          }}
+        >
+          <div
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: '14px',
+            }}
+          >
+            <div
+              style={{
+                width: '48px',
+                height: '48px',
+                borderRadius: '12px',
+                background: '#ecfdf5',
+                color: '#059669',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                flexShrink: 0,
+              }}
+            >
+              <Building2 size={24} />
+            </div>
+
+            <div>
+              <h3
+                style={{
+                  margin: 0,
+                  color: '#172033',
+                  fontSize: '1.05rem',
+                }}
+              >
+                {hospital.name}
+              </h3>
+
+              <div
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '5px',
+                  marginTop: '6px',
+                  color: '#64748b',
+                  fontSize: '0.85rem',
+                }}
+              >
+                <MapPin size={14} />
+                <span>{hospital.address || 'N/A'}</span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div
+          style={{
+            display: 'flex',
+            gap: '12px',
+            marginTop: '22px',
+          }}
+        >
+          <div
+            style={{
+              flex: 1,
+              padding: '12px',
+              background: '#f8fafc',
+              borderRadius: '10px',
+            }}
+          >
+            <div
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: '7px',
+                color: '#64748b',
+                fontSize: '0.8rem',
+              }}
+            >
+              <Stethoscope size={15} />
+              Doctors
+            </div>
+
+            <strong
+              style={{
+                display: 'block',
+                marginTop: '5px',
+                fontSize: '1.2rem',
+                color: '#172033',
+              }}
+            >
+              {(hospital.doctors || []).length}
+            </strong>
+          </div>
+
+          <div
+            style={{
+              flex: 1,
+              padding: '12px',
+              background: '#f8fafc',
+              borderRadius: '10px',
+            }}
+          >
+            <div
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: '7px',
+                color: '#64748b',
+                fontSize: '0.8rem',
+              }}
+            >
+              <Layers size={15} />
+              Departments
+            </div>
+
+            <strong
+              style={{
+                display: 'block',
+                marginTop: '5px',
+                fontSize: '1.2rem',
+                color: '#172033',
+              }}
+            >
+              {(hospital.departments || []).length}
+            </strong>
+          </div>
+        </div>
+
+        {/* Assigned Doctors List */}
+        {hospital.doctors && hospital.doctors.length > 0 && (
+          <div style={{ marginTop: '1rem', padding: '0.75rem', background: '#f8fafc', borderRadius: '8px' }}>
+            <span style={{ fontSize: '0.75rem', fontWeight: 700, color: '#64748b', textTransform: 'uppercase' }}>
+              Assigned Doctors:
+            </span>
+            <ul style={{ margin: '0.5rem 0 0 0', paddingLeft: '1.25rem', fontSize: '0.85rem', color: '#334155' }}>
+              {hospital.doctors.map((doc) => (
+                <li key={doc.doctorId} style={{ marginBottom: '0.2rem' }}>
+                  <strong>{doc.name}</strong> — <span style={{ color: '#059669' }}>{doc.specialization}</span> (ID: <code>{doc.doctorId}</code>)
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+
+        {/* Add Doctor Quick Form */}
+        <div style={{ marginTop: '1.25rem', paddingTop: '1rem', borderTop: '1px solid #f1f5f9' }}>
+          <h4 style={{ margin: '0 0 0.5rem 0', color: '#334155', fontSize: '0.875rem' }}>+ Add Doctor to {hospital.name}</h4>
+
+          {error && (
+            <div
+              className="error-banner"
+              style={{
+                marginBottom: '0.5rem',
+                fontSize: '0.8rem',
+                backgroundColor: is409 ? '#fffbeb' : undefined,
+                borderColor: is409 ? '#fde68a' : undefined,
+                color: is409 ? '#b45309' : undefined,
+              }}
+            >
+              {is409 ? `Already Assigned: ${error}` : error}
+            </div>
+          )}
+
+          {success && (
+            <div style={{ backgroundColor: '#ecfdf5', border: '1px solid #a7f3d0', color: '#047857', padding: '0.4rem 0.6rem', borderRadius: '6px', marginBottom: '0.5rem', fontSize: '0.8rem' }}>
+              {success}
+            </div>
+          )}
+
+          <form onSubmit={handleAddDoctor} style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
+            <div style={{ display: 'flex', gap: '0.5rem' }}>
+              <input
+                type="text"
+                required
+                value={doctorId}
+                onChange={(e) => setDoctorId(e.target.value)}
+                placeholder="Doctor ID (e.g. doc1)"
+                style={{ flex: 1, padding: '0.4rem 0.6rem', borderRadius: '6px', border: '1px solid #cbd5e1', fontSize: '0.8rem' }}
+              />
+              <input
+                type="text"
+                required
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                placeholder="Doctor Name"
+                style={{ flex: 1, padding: '0.4rem 0.6rem', borderRadius: '6px', border: '1px solid #cbd5e1', fontSize: '0.8rem' }}
+              />
+            </div>
+            <div style={{ display: 'flex', gap: '0.5rem' }}>
+              <input
+                type="text"
+                value={specialization}
+                onChange={(e) => setSpecialization(e.target.value)}
+                placeholder="Specialization (optional)"
+                style={{ flex: 1, padding: '0.4rem 0.6rem', borderRadius: '6px', border: '1px solid #cbd5e1', fontSize: '0.8rem' }}
+              />
+              <button
+                type="submit"
+                disabled={submitting}
+                style={{
+                  padding: '0.4rem 0.8rem',
+                  backgroundColor: submitting ? '#94a3b8' : '#059669',
+                  color: '#ffffff',
+                  border: 'none',
+                  borderRadius: '6px',
+                  fontWeight: 600,
+                  fontSize: '0.8rem',
+                  cursor: submitting ? 'not-allowed' : 'pointer',
+                  whiteSpace: 'nowrap',
+                }}
+              >
+                {submitting ? 'Adding...' : 'Add Doctor'}
+              </button>
+            </div>
+          </form>
+        </div>
+      </div>
+
+      <button
+        className="btn btn-secondary"
+        style={{
+          width: '100%',
+          marginTop: '18px',
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+          gap: '8px',
+        }}
+        onClick={() => navigate(`/admin/hospitals/${hospital._id}`)}
+      >
+        View Hospital Details
+        <ArrowRight size={16} />
+      </button>
+    </div>
+  );
+}
+
 export default function AdminDashboard() {
   const { user, accessToken } = useAuth();
   const navigate = useNavigate();
@@ -527,170 +844,12 @@ export default function AdminDashboard() {
               }}
             >
               {hospitals.map((hospital) => (
-                <div
+                <DashboardHospitalCard
                   key={hospital._id}
-                  style={{
-                    background: '#ffffff',
-                    border: '1px solid #e2e8f0',
-                    borderRadius: '16px',
-                    padding: '24px',
-                    boxShadow:
-                      '0 2px 8px rgba(15, 23, 42, 0.04)',
-                  }}
-                >
-                  <div
-                    style={{
-                      display: 'flex',
-                      justifyContent: 'space-between',
-                      alignItems: 'flex-start',
-                      gap: '15px',
-                    }}
-                  >
-                    <div
-                      style={{
-                        display: 'flex',
-                        alignItems: 'center',
-                        gap: '14px',
-                      }}
-                    >
-                      <div
-                        style={{
-                          width: '48px',
-                          height: '48px',
-                          borderRadius: '12px',
-                          background: '#ecfdf5',
-                          color: '#059669',
-                          display: 'flex',
-                          alignItems: 'center',
-                          justifyContent: 'center',
-                          flexShrink: 0,
-                        }}
-                      >
-                        <Building2 size={24} />
-                      </div>
-
-                      <div>
-                        <h3
-                          style={{
-                            margin: 0,
-                            color: '#172033',
-                            fontSize: '1.05rem',
-                          }}
-                        >
-                          {hospital.name}
-                        </h3>
-
-                        <div
-                          style={{
-                            display: 'flex',
-                            alignItems: 'center',
-                            gap: '5px',
-                            marginTop: '6px',
-                            color: '#64748b',
-                            fontSize: '0.85rem',
-                          }}
-                        >
-                          <MapPin size={14} />
-                          <span>
-                            {hospital.address}
-                          </span>
-                        </div>
-                      </div>
-                    </div>
-                  </div>
-
-                  <div
-                    style={{
-                      display: 'flex',
-                      gap: '12px',
-                      marginTop: '22px',
-                    }}
-                  >
-                    <div
-                      style={{
-                        flex: 1,
-                        padding: '12px',
-                        background: '#f8fafc',
-                        borderRadius: '10px',
-                      }}
-                    >
-                      <div
-                        style={{
-                          display: 'flex',
-                          alignItems: 'center',
-                          gap: '7px',
-                          color: '#64748b',
-                          fontSize: '0.8rem',
-                        }}
-                      >
-                        <Stethoscope size={15} />
-                        Doctors
-                      </div>
-
-                      <strong
-                        style={{
-                          display: 'block',
-                          marginTop: '5px',
-                          fontSize: '1.2rem',
-                          color: '#172033',
-                        }}
-                      >
-                        {(hospital.doctors || []).length}
-                      </strong>
-                    </div>
-
-                    <div
-                      style={{
-                        flex: 1,
-                        padding: '12px',
-                        background: '#f8fafc',
-                        borderRadius: '10px',
-                      }}
-                    >
-                      <div
-                        style={{
-                          display: 'flex',
-                          alignItems: 'center',
-                          gap: '7px',
-                          color: '#64748b',
-                          fontSize: '0.8rem',
-                        }}
-                      >
-                        <Layers size={15} />
-                        Departments
-                      </div>
-
-                      <strong
-                        style={{
-                          display: 'block',
-                          marginTop: '5px',
-                          fontSize: '1.2rem',
-                          color: '#172033',
-                        }}
-                      >
-                        {(hospital.departments || []).length}
-                      </strong>
-                    </div>
-                  </div>
-
-                  <button
-                    className="btn btn-secondary"
-                    style={{
-                      width: '100%',
-                      marginTop: '18px',
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                      gap: '8px',
-                    }}
-                    onClick={() =>
-                      navigate(`/admin/hospitals/${hospital._id}`)
-                    }
-                  >
-                    View Hospital
-                    <ArrowRight size={16} />
-                  </button>
-                </div>
+                  hospital={hospital}
+                  onDoctorAdded={fetchHospitals}
+                  navigate={navigate}
+                />
               ))}
             </div>
           )}
