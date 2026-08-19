@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import Navbar from '../components/Navbar';
 import AddHospitalModal from '../components/AddHospitalModal';
+
 import {
   Building2,
   Users,
@@ -14,6 +15,7 @@ import {
   AlertCircle,
   Stethoscope,
 } from 'lucide-react';
+
 import {
   BarChart,
   Bar,
@@ -25,12 +27,21 @@ import {
   CartesianGrid,
 } from 'recharts';
 
-const HOSPITAL_API_URL = import.meta.env.VITE_HOSPITAL_API_URL || 'http://localhost:5002';
+const HOSPITAL_API_URL =
+  import.meta.env.VITE_HOSPITAL_API_URL || 'http://localhost:5002';
 
-const CHART_COLORS = ['#059669', '#10b981', '#34d399', '#0d9488', '#14b8a6', '#0284c7', '#6366f1'];
+const CHART_COLORS = [
+  '#059669',
+  '#10b981',
+  '#34d399',
+  '#0d9488',
+  '#14b8a6',
+  '#0284c7',
+  '#6366f1',
+];
 
 export default function AdminDashboard() {
-  const { user } = useAuth();
+  const { user, accessToken } = useAuth();
   const navigate = useNavigate();
 
   const [hospitals, setHospitals] = useState([]);
@@ -43,32 +54,59 @@ export default function AdminDashboard() {
       setLoading(true);
       setError(null);
 
+      if (!user?.id) {
+        throw new Error('Admin user information is missing.');
+      }
+
+      if (!accessToken) {
+        throw new Error('Authentication token is missing. Please sign in again.');
+      }
+
       const url = `${HOSPITAL_API_URL}/api/hospitals/by-admin/${user.id}`;
-      const res = await fetch(url);
+
+      console.log('🏥 Fetching hospitals from:', url);
+      console.log('👤 Admin ID:', user.id);
+      console.log('🔐 Access token available:', !!accessToken);
+
+      const res = await fetch(url, {
+        method: 'GET',
+        headers: {
+          Authorization: `Bearer ${accessToken}`,
+          'Content-Type': 'application/json',
+        },
+        credentials: 'include',
+      });
 
       let data;
+
       try {
         data = await res.json();
       } catch (parseErr) {
         throw new Error('Hospital service returned an unreadable response.');
       }
 
+      console.log('🏥 Hospital API response:', data);
+
       if (!res.ok) {
-        // Distinguish auth/permission errors from generic backend errors
         if (res.status === 401 || res.status === 403) {
-          throw new Error('You are not authorized to view this admin data. Please sign in again.');
+          throw new Error(
+            'You are not authorized to view this admin data. Please sign in again.'
+          );
         }
-        throw new Error(data.message || `Hospital service error (HTTP ${res.status})`);
+
+        throw new Error(
+          data.message || `Hospital service error (HTTP ${res.status})`
+        );
       }
 
-      // A successful response with an empty array is a legitimate state
-      // (this admin genuinely has no hospitals yet) — not an error.
       setHospitals(data.data || []);
     } catch (err) {
-      // fetch() throws a TypeError for network-level failures (service down,
-      // CORS, DNS, offline) — surface that distinctly from a backend error.
+      console.error('❌ Failed to fetch hospitals:', err);
+
       if (err instanceof TypeError) {
-        setError('Could not reach the Hospital service. Please check your connection or try again shortly.');
+        setError(
+          'Could not reach the Hospital service. Please check your connection or try again shortly.'
+        );
       } else {
         setError(err.message);
       }
@@ -78,38 +116,52 @@ export default function AdminDashboard() {
   };
 
   useEffect(() => {
-    if (user?.id) {
+    if (user?.id && accessToken) {
       fetchHospitals();
     }
-  }, [user?.id]);
+  }, [user?.id, accessToken]);
 
-  // Aggregate Metrics
   const totalHospitals = hospitals.length;
+
   const totalDoctors = hospitals.reduce(
-    (acc, h) => acc + (h.doctors ? h.doctors.length : 0),
+    (acc, hospital) =>
+      acc + (hospital.doctors ? hospital.doctors.length : 0),
     0
   );
 
-  // Departments set
   const allDepartments = new Set();
-  hospitals.forEach((h) => {
-    (h.departments || []).forEach((d) => allDepartments.add(d));
-  });
-  const totalDepartments = allDepartments.size;
 
-  // Aggregate Doctors by Specialization/Department across all hospitals
-  const specMap = {};
-  hospitals.forEach((h) => {
-    (h.doctors || []).forEach((d) => {
-      const spec = d.specialization || 'General Medicine';
-      specMap[spec] = (specMap[spec] || 0) + 1;
+  hospitals.forEach((hospital) => {
+    (hospital.departments || []).forEach((department) => {
+      allDepartments.add(department);
     });
   });
 
-  const chartData = Object.entries(specMap).map(([name, count]) => ({
-    name,
-    doctors: count,
-  }));
+  const totalDepartments = allDepartments.size;
+
+  const specMap = {};
+
+  hospitals.forEach((hospital) => {
+    (hospital.doctors || []).forEach((doctor) => {
+      const specialization =
+        doctor.specialization || 'General Medicine';
+
+      specMap[specialization] =
+        (specMap[specialization] || 0) + 1;
+    });
+  });
+
+  const chartData = Object.entries(specMap).map(
+    ([name, count]) => ({
+      name,
+      doctors: count,
+    })
+  );
+
+  const handleHospitalAdded = () => {
+    setIsAddHospitalOpen(false);
+    fetchHospitals();
+  };
 
   return (
     <div className="app-layout">
@@ -119,6 +171,7 @@ export default function AdminDashboard() {
         <div className="page-header">
           <div>
             <h1 className="page-title">Admin Dashboard</h1>
+
             <p className="page-subtitle">
               Overview & facility management for your affiliated medical centers
             </p>
@@ -135,20 +188,29 @@ export default function AdminDashboard() {
 
         {error && (
           <div className="alert alert-error">
-            <AlertCircle size={18} style={{ flexShrink: 0 }} />
+            <AlertCircle
+              size={18}
+              style={{ flexShrink: 0 }}
+            />
+
             <div>
               <strong>Error:</strong> {error}
             </div>
           </div>
         )}
 
-        {/* Aggregate KPI Stats */}
         <div className="stats-grid">
           <div className="stat-card">
             <div className="stat-info">
-              <span className="stat-value">{totalHospitals}</span>
-              <span className="stat-label">Managed Hospitals</span>
+              <span className="stat-value">
+                {loading ? '...' : totalHospitals}
+              </span>
+
+              <span className="stat-label">
+                Managed Hospitals
+              </span>
             </div>
+
             <div className="stat-icon-wrapper">
               <Building2 size={24} />
             </div>
@@ -156,31 +218,56 @@ export default function AdminDashboard() {
 
           <div className="stat-card">
             <div className="stat-info">
-              <span className="stat-value">{totalDoctors}</span>
-              <span className="stat-label">Total Assigned Doctors</span>
+              <span className="stat-value">
+                {loading ? '...' : totalDoctors}
+              </span>
+
+              <span className="stat-label">
+                Total Assigned Doctors
+              </span>
             </div>
-            <div className="stat-icon-wrapper" style={{ backgroundColor: 'var(--info-50)', color: 'var(--info-700)' }}>
+
+            <div
+              className="stat-icon-wrapper"
+              style={{
+                backgroundColor: 'var(--info-50)',
+                color: 'var(--info-700)',
+              }}
+            >
               <Users size={24} />
             </div>
           </div>
 
           <div className="stat-card">
             <div className="stat-info">
-              <span className="stat-value">{totalDepartments}</span>
-              <span className="stat-label">Active Departments</span>
+              <span className="stat-value">
+                {loading ? '...' : totalDepartments}
+              </span>
+
+              <span className="stat-label">
+                Active Departments
+              </span>
             </div>
-            <div className="stat-icon-wrapper" style={{ backgroundColor: 'var(--warning-50)', color: 'var(--warning-700)' }}>
+
+            <div
+              className="stat-icon-wrapper"
+              style={{
+                backgroundColor: 'var(--warning-50)',
+                color: 'var(--warning-700)',
+              }}
+            >
               <Layers size={24} />
             </div>
           </div>
         </div>
 
-        {/* Analytics Section */}
         <div className="analytics-grid">
-          {/* Chart Card */}
           <div className="chart-card">
             <div className="chart-card-header">
-              <h3 className="chart-card-title">Doctor Specialization Distribution</h3>
+              <h3 className="chart-card-title">
+                Doctor Specialization Distribution
+              </h3>
+
               <p className="chart-card-subtitle">
                 Aggregate doctor count by department across all owned facilities
               </p>
@@ -188,38 +275,85 @@ export default function AdminDashboard() {
 
             <div className="chart-wrapper">
               {chartData.length === 0 ? (
-                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', height: '100%', color: 'var(--slate-400)', fontSize: '0.875rem' }}>
-                  No doctors assigned yet to generate distribution.
+                <div
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    height: '100%',
+                    color: 'var(--slate-400)',
+                    fontSize: '0.875rem',
+                  }}
+                >
+                  {loading
+                    ? 'Loading doctor distribution...'
+                    : 'No doctors assigned yet to generate distribution.'}
                 </div>
               ) : (
-                <ResponsiveContainer width="100%" height="100%">
-                  <BarChart data={chartData} margin={{ top: 10, right: 10, left: -20, bottom: 20 }}>
-                    <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#e2e8f0" />
+                <ResponsiveContainer
+                  width="100%"
+                  height="100%"
+                >
+                  <BarChart
+                    data={chartData}
+                    margin={{
+                      top: 10,
+                      right: 10,
+                      left: -20,
+                      bottom: 20,
+                    }}
+                  >
+                    <CartesianGrid
+                      strokeDasharray="3 3"
+                      vertical={false}
+                      stroke="#e2e8f0"
+                    />
+
                     <XAxis
                       dataKey="name"
-                      tick={{ fill: '#64748b', fontSize: 11 }}
+                      tick={{
+                        fill: '#64748b',
+                        fontSize: 11,
+                      }}
                       interval={0}
                       angle={-15}
                       textAnchor="end"
                     />
+
                     <YAxis
                       allowDecimals={false}
-                      tick={{ fill: '#64748b', fontSize: 12 }}
+                      tick={{
+                        fill: '#64748b',
+                        fontSize: 12,
+                      }}
                     />
+
                     <Tooltip
                       contentStyle={{
                         backgroundColor: '#ffffff',
                         borderColor: '#e2e8f0',
                         borderRadius: '8px',
-                        boxShadow: '0 4px 6px rgba(0,0,0,0.08)',
+                        boxShadow:
+                          '0 4px 6px rgba(0,0,0,0.08)',
                       }}
-                      formatter={(value) => [`${value} doctor(s)`, 'Staff Count']}
+                      formatter={(value) => [
+                        `${value} doctor(s)`,
+                        'Staff Count',
+                      ]}
                     />
-                    <Bar dataKey="doctors" radius={[6, 6, 0, 0]}>
+
+                    <Bar
+                      dataKey="doctors"
+                      radius={[6, 6, 0, 0]}
+                    >
                       {chartData.map((entry, index) => (
                         <Cell
                           key={`cell-${index}`}
-                          fill={CHART_COLORS[index % CHART_COLORS.length]}
+                          fill={
+                            CHART_COLORS[
+                            index % CHART_COLORS.length
+                            ]
+                          }
                         />
                       ))}
                     </Bar>
@@ -229,114 +363,333 @@ export default function AdminDashboard() {
             </div>
           </div>
 
-          {/* Appointment Placeholder Card */}
           <div className="chart-card">
             <div className="chart-card-header">
-              <h3 className="chart-card-title">Appointments & Booking Analytics</h3>
-              <p className="chart-card-subtitle">Cross-facility appointment metrics</p>
+              <h3 className="chart-card-title">
+                Appointments & Booking Analytics
+              </h3>
+
+              <p className="chart-card-subtitle">
+                Cross-facility appointment metrics
+              </p>
             </div>
 
-            <div className="placeholder-box">
-              <div className="placeholder-icon">
-                <Calendar size={24} />
+            <div
+              style={{
+                height: '100%',
+                minHeight: '300px',
+                padding: '20px',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+              }}
+            >
+              <div
+                style={{
+                  width: '100%',
+                  height: '100%',
+                  border: '2px dashed #cbd5e1',
+                  borderRadius: '16px',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  textAlign: 'center',
+                  padding: '30px',
+                  background: '#f8fafc',
+                }}
+              >
+                <div
+                  style={{
+                    width: '58px',
+                    height: '58px',
+                    borderRadius: '50%',
+                    background: '#e2e8f0',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    marginBottom: '18px',
+                  }}
+                >
+                  <Calendar
+                    size={26}
+                    color="#64748b"
+                  />
+                </div>
+
+                <h3
+                  style={{
+                    margin: '0 0 10px',
+                    color: '#334155',
+                  }}
+                >
+                  No Booking Data Available
+                </h3>
+
+                <p
+                  style={{
+                    margin: 0,
+                    maxWidth: '400px',
+                    color: '#64748b',
+                    lineHeight: 1.6,
+                  }}
+                >
+                  Appointment analytics will appear here once
+                  patient bookings exist in the platform.
+                </p>
               </div>
-              <div className="placeholder-title">No Booking Data Available</div>
-              <p className="placeholder-text">
-                Appointment analytics will appear here once patient bookings exist in the platform.
-              </p>
             </div>
           </div>
         </div>
 
-        {/* Hospital Facilities List */}
-        <div>
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '1rem' }}>
-            <h2 style={{ fontSize: '1.25rem', fontWeight: 700, color: 'var(--slate-900)' }}>
-              Managed Facilities ({hospitals.length})
+        <div
+          style={{
+            marginTop: '40px',
+          }}
+        >
+          <div
+            style={{
+              display: 'flex',
+              justifyContent: 'space-between',
+              alignItems: 'center',
+              marginBottom: '20px',
+            }}
+          >
+            <h2
+              style={{
+                margin: 0,
+                fontSize: '1.5rem',
+                color: '#172033',
+              }}
+            >
+              Managed Facilities ({totalHospitals})
             </h2>
-            <span style={{ fontSize: '0.8125rem', color: 'var(--slate-500)' }}>
+
+            <span
+              style={{
+                color: '#64748b',
+                fontSize: '0.875rem',
+              }}
+            >
               Select a facility to view doctors and manage staff
             </span>
           </div>
 
           {loading ? (
-            <div className="card" style={{ textAlign: 'center', padding: '3rem', color: 'var(--slate-500)' }}>
-              Loading facility data...
+            <div
+              style={{
+                padding: '50px',
+                textAlign: 'center',
+                color: '#64748b',
+              }}
+            >
+              Loading hospitals...
             </div>
           ) : hospitals.length === 0 ? (
-            <div className="card" style={{ textAlign: 'center', padding: '3rem' }}>
-              <Building2 size={40} style={{ color: 'var(--slate-400)', margin: '0 auto 1rem' }} />
-              <h3 style={{ fontSize: '1.125rem', fontWeight: 700, color: 'var(--slate-700)', marginBottom: '0.5rem' }}>
-                No Facilities Linked
-              </h3>
-              <p style={{ color: 'var(--slate-500)', fontSize: '0.875rem', maxWidth: '400px', margin: '0 auto 1.5rem' }}>
-                You do not currently own any hospitals. Click the button below to request facility onboarding.
-              </p>
-              <button
-                onClick={() => setIsAddHospitalOpen(true)}
-                className="btn btn-primary btn-sm"
+            <div
+              style={{
+                padding: '50px',
+                textAlign: 'center',
+                background: '#ffffff',
+                border: '1px solid #e2e8f0',
+                borderRadius: '16px',
+                color: '#64748b',
+              }}
+            >
+              <Building2
+                size={40}
+                style={{
+                  marginBottom: '12px',
+                  opacity: 0.5,
+                }}
+              />
+
+              <h3
+                style={{
+                  margin: '0 0 8px',
+                  color: '#334155',
+                }}
               >
-                <Plus size={16} />
-                <span>Add Hospital</span>
-              </button>
+                No hospitals found
+              </h3>
+
+              <p style={{ margin: 0 }}>
+                Add a hospital to start managing your facilities.
+              </p>
             </div>
           ) : (
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(350px, 1fr))', gap: '1.25rem' }}>
+            <div
+              style={{
+                display: 'grid',
+                gridTemplateColumns:
+                  'repeat(auto-fit, minmax(320px, 1fr))',
+                gap: '20px',
+              }}
+            >
               {hospitals.map((hospital) => (
                 <div
                   key={hospital._id}
-                  className="card card-clickable"
-                  onClick={() => navigate(`/admin/hospital/${hospital._id}`)}
-                  style={{ display: 'flex', flexDirection: 'column', justifyContent: 'space-between' }}
+                  style={{
+                    background: '#ffffff',
+                    border: '1px solid #e2e8f0',
+                    borderRadius: '16px',
+                    padding: '24px',
+                    boxShadow:
+                      '0 2px 8px rgba(15, 23, 42, 0.04)',
+                  }}
                 >
-                  <div>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '0.75rem', marginBottom: '0.75rem' }}>
-                      <h3 style={{ fontSize: '1.125rem', fontWeight: 700, color: 'var(--slate-900)' }}>
-                        {hospital.name}
-                      </h3>
-                      <span className="badge doctor" style={{ whiteSpace: 'nowrap' }}>
-                        {hospital.doctors?.length || 0} Doctor{hospital.doctors?.length !== 1 ? 's' : ''}
-                      </span>
+                  <div
+                    style={{
+                      display: 'flex',
+                      justifyContent: 'space-between',
+                      alignItems: 'flex-start',
+                      gap: '15px',
+                    }}
+                  >
+                    <div
+                      style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: '14px',
+                      }}
+                    >
+                      <div
+                        style={{
+                          width: '48px',
+                          height: '48px',
+                          borderRadius: '12px',
+                          background: '#ecfdf5',
+                          color: '#059669',
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          flexShrink: 0,
+                        }}
+                      >
+                        <Building2 size={24} />
+                      </div>
+
+                      <div>
+                        <h3
+                          style={{
+                            margin: 0,
+                            color: '#172033',
+                            fontSize: '1.05rem',
+                          }}
+                        >
+                          {hospital.name}
+                        </h3>
+
+                        <div
+                          style={{
+                            display: 'flex',
+                            alignItems: 'center',
+                            gap: '5px',
+                            marginTop: '6px',
+                            color: '#64748b',
+                            fontSize: '0.85rem',
+                          }}
+                        >
+                          <MapPin size={14} />
+                          <span>
+                            {hospital.address}
+                          </span>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div
+                    style={{
+                      display: 'flex',
+                      gap: '12px',
+                      marginTop: '22px',
+                    }}
+                  >
+                    <div
+                      style={{
+                        flex: 1,
+                        padding: '12px',
+                        background: '#f8fafc',
+                        borderRadius: '10px',
+                      }}
+                    >
+                      <div
+                        style={{
+                          display: 'flex',
+                          alignItems: 'center',
+                          gap: '7px',
+                          color: '#64748b',
+                          fontSize: '0.8rem',
+                        }}
+                      >
+                        <Stethoscope size={15} />
+                        Doctors
+                      </div>
+
+                      <strong
+                        style={{
+                          display: 'block',
+                          marginTop: '5px',
+                          fontSize: '1.2rem',
+                          color: '#172033',
+                        }}
+                      >
+                        {(hospital.doctors || []).length}
+                      </strong>
                     </div>
 
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.375rem', color: 'var(--slate-500)', fontSize: '0.875rem', marginBottom: '1rem' }}>
-                      <MapPin size={16} style={{ flexShrink: 0 }} />
-                      <span>{hospital.address || 'Address not specified'}</span>
-                    </div>
-
-                    <div style={{ marginBottom: '1.25rem' }}>
-                      <div style={{ fontSize: '0.75rem', fontWeight: 600, color: 'var(--slate-500)', textTransform: 'uppercase', letterSpacing: '0.05em', marginBottom: '0.375rem' }}>
+                    <div
+                      style={{
+                        flex: 1,
+                        padding: '12px',
+                        background: '#f8fafc',
+                        borderRadius: '10px',
+                      }}
+                    >
+                      <div
+                        style={{
+                          display: 'flex',
+                          alignItems: 'center',
+                          gap: '7px',
+                          color: '#64748b',
+                          fontSize: '0.8rem',
+                        }}
+                      >
+                        <Layers size={15} />
                         Departments
                       </div>
-                      <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.375rem' }}>
-                        {hospital.departments && hospital.departments.length > 0 ? (
-                          hospital.departments.map((dept) => (
-                            <span key={dept} className="badge department">
-                              {dept}
-                            </span>
-                          ))
-                        ) : (
-                          <span style={{ fontSize: '0.8125rem', color: 'var(--slate-400)' }}>
-                            No departments listed
-                          </span>
-                        )}
-                      </div>
+
+                      <strong
+                        style={{
+                          display: 'block',
+                          marginTop: '5px',
+                          fontSize: '1.2rem',
+                          color: '#172033',
+                        }}
+                      >
+                        {(hospital.departments || []).length}
+                      </strong>
                     </div>
                   </div>
 
-                  <div style={{
-                    paddingTop: '0.875rem',
-                    borderTop: '1px solid var(--slate-100)',
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'space-between',
-                    color: 'var(--primary-700)',
-                    fontWeight: 600,
-                    fontSize: '0.875rem',
-                  }}>
-                    <span>Manage Hospital Staff</span>
+                  <button
+                    className="btn btn-secondary"
+                    style={{
+                      width: '100%',
+                      marginTop: '18px',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      gap: '8px',
+                    }}
+                    onClick={() =>
+                      navigate(`/admin/hospitals/${hospital._id}`)
+                    }
+                  >
+                    View Hospital
                     <ArrowRight size={16} />
-                  </div>
+                  </button>
                 </div>
               ))}
             </div>
@@ -344,10 +697,13 @@ export default function AdminDashboard() {
         </div>
       </main>
 
-      <AddHospitalModal
-        isOpen={isAddHospitalOpen}
-        onClose={() => setIsAddHospitalOpen(false)}
-      />
+      {isAddHospitalOpen && (
+        <AddHospitalModal
+          isOpen={isAddHospitalOpen}
+          onClose={() => setIsAddHospitalOpen(false)}
+          onHospitalAdded={handleHospitalAdded}
+        />
+      )}
     </div>
   );
 }

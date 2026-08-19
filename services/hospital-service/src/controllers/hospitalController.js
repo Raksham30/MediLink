@@ -289,6 +289,48 @@ const updateHospitalAdmin = async (req, res, next) => {
   }
 };
 
+/**
+ * POST /api/hospitals
+ * Creates a new hospital document.
+ * Body: { name, address, adminId, departments? }
+ */
+const createHospital = async (req, res, next) => {
+  try {
+    const { name, address, adminId, departments } = req.body;
+
+    if (!name || !adminId) {
+      return res.status(400).json({
+        success: false,
+        message: 'Hospital name and admin ID are required',
+        code: 400,
+      });
+    }
+
+    const hospitalData = {
+      name: typeof name === 'string' ? name.trim() : name,
+      adminId: typeof adminId === 'string' ? adminId.trim() : adminId,
+    };
+
+    if (address !== undefined && address !== null) {
+      hospitalData.address = typeof address === 'string' ? address.trim() : address;
+    }
+
+    if (departments && Array.isArray(departments) && departments.length > 0) {
+      hospitalData.departments = departments;
+    }
+
+    const hospital = await Hospital.create(hospitalData);
+
+    res.status(201).json({
+      success: true,
+      message: 'Hospital created successfully',
+      data: hospital,
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
 module.exports = {
   getAllHospitals,
   getPublicHospitals,
@@ -298,4 +340,6 @@ module.exports = {
   addDoctorToHospital,
   removeDoctorFromHospital,
   updateHospitalAdmin,
+  createHospital,
 };
+
