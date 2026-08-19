@@ -1,0 +1,35 @@
+{
+  "name": "medilink-auth-service",
+  "version": "1.0.0",
+  "description": "Authentication microservice for MediLink hospital appointment booking platform",
+  "main": "src/server.js",
+  "scripts": {
+    "start": "node src/server.js",
+    "dev": "nodemon src/server.js",
+    "seed:admin": "node src/scripts/seedAdmin.js",
+    "seed:test-users": "node src/scripts/seedTestUsers.js",
+    "seed:fixed-users": "node src/scripts/seedFixedUsers.js"
+  },
+  "dependencies": {
+    "bcrypt": "^6.0.0",
+    "cookie-parser": "^1.4.7",
+    "cors": "^2.8.5",
+    "dotenv": "^16.4.7",
+    "express": "^4.21.1",
+    "express-rate-limit": "^7.4.1",
+    "express-validator": "^7.2.1",
+    "helmet": "^8.0.0",
+    "jsonwebtoken": "^9.0.2",
+    "mongoose": "^8.8.4",
+    "morgan": "^1.10.0"
+  },
+  "devDependencies": {
+    "nodemon": "^3.1.7"
+  },
+  "keywords": [
+    "auth",
+    "microservice",
+    "medilink"
+  ],
+  "license": "ISC"
+}
