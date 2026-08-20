@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { useNavigate, Navigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
-import { Activity, Lock, Mail, User, CheckCircle, AlertCircle } from 'lucide-react';
+import { Activity, Lock, Mail, User, CheckCircle, AlertCircle, Eye, EyeOff } from 'lucide-react';
 
 export default function AuthPage() {
   const { user, login, signupPatient } = useAuth();
@@ -12,11 +12,13 @@ export default function AuthPage() {
   // Login form state
   const [loginEmail, setLoginEmail] = useState('');
   const [loginPassword, setLoginPassword] = useState('');
+  const [showLoginPassword, setShowLoginPassword] = useState(false);
 
   // Signup form state
   const [signupName, setSignupName] = useState('');
   const [signupEmail, setSignupEmail] = useState('');
   const [signupPassword, setSignupPassword] = useState('');
+  const [showSignupPassword, setShowSignupPassword] = useState(false);
 
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
@@ -155,13 +157,38 @@ export default function AuthPage() {
               <div style={{ position: 'relative' }}>
                 <input
                   id="login-password"
-                  type="password"
+                  type={showLoginPassword ? 'text' : 'password'}
                   className="form-input"
                   placeholder="Enter your password"
+                  style={{ paddingRight: '2.5rem' }}
                   value={loginPassword}
                   onChange={(e) => setLoginPassword(e.target.value)}
                   required
                 />
+                <button
+                  type="button"
+                  onClick={() => setShowLoginPassword(!showLoginPassword)}
+                  style={{
+                    position: 'absolute',
+                    right: '0.75rem',
+                    top: '50%',
+                    transform: 'translateY(-50%)',
+                    background: 'none',
+                    border: 'none',
+                    padding: '4px',
+                    cursor: 'pointer',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    color: 'var(--slate-400)',
+                    transition: 'color 0.15s ease',
+                  }}
+                  onMouseEnter={(e) => e.currentTarget.style.color = 'var(--slate-600)'}
+                  onMouseLeave={(e) => e.currentTarget.style.color = 'var(--slate-400)'}
+                  aria-label={showLoginPassword ? 'Hide password' : 'Show password'}
+                >
+                  {showLoginPassword ? <EyeOff size={18} /> : <Eye size={18} />}
+                </button>
               </div>
             </div>
 
@@ -217,15 +244,42 @@ export default function AuthPage() {
               <label className="form-label" htmlFor="signup-password">
                 Password
               </label>
-              <input
-                id="signup-password"
-                type="password"
-                className="form-input"
-                placeholder="Min 8 chars with upper, lower, digit"
-                value={signupPassword}
-                onChange={(e) => setSignupPassword(e.target.value)}
-                required
-              />
+              <div style={{ position: 'relative' }}>
+                <input
+                  id="signup-password"
+                  type={showSignupPassword ? 'text' : 'password'}
+                  className="form-input"
+                  placeholder="Min 8 chars with upper, lower, digit"
+                  style={{ paddingRight: '2.5rem' }}
+                  value={signupPassword}
+                  onChange={(e) => setSignupPassword(e.target.value)}
+                  required
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowSignupPassword(!showSignupPassword)}
+                  style={{
+                    position: 'absolute',
+                    right: '0.75rem',
+                    top: '50%',
+                    transform: 'translateY(-50%)',
+                    background: 'none',
+                    border: 'none',
+                    padding: '4px',
+                    cursor: 'pointer',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    color: 'var(--slate-400)',
+                    transition: 'color 0.15s ease',
+                  }}
+                  onMouseEnter={(e) => e.currentTarget.style.color = 'var(--slate-600)'}
+                  onMouseLeave={(e) => e.currentTarget.style.color = 'var(--slate-400)'}
+                  aria-label={showSignupPassword ? 'Hide password' : 'Show password'}
+                >
+                  {showSignupPassword ? <EyeOff size={18} /> : <Eye size={18} />}
+                </button>
+              </div>
               <p className="form-hint">Must contain min 8 chars, 1 uppercase, 1 lowercase, 1 digit.</p>
             </div>
 
