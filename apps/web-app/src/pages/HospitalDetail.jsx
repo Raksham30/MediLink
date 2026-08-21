@@ -42,6 +42,7 @@ export default function HospitalDetail() {
 
   const [isAddDoctorOpen, setIsAddDoctorOpen] = useState(false);
   const [deletingDoctorId, setDeletingDoctorId] = useState(null);
+  const [selectedCategory, setSelectedCategory] = useState(null);
 
   const fetchHospital = async () => {
     try {
@@ -389,65 +390,117 @@ export default function HospitalDetail() {
                 <span>Add First Doctor</span>
               </button>
             </div>
-          ) : (
-            <div className="table-container">
-              <table className="data-table">
-                <thead>
-                  <tr>
-                    <th>Doctor Name</th>
-                    <th>Specialization</th>
-                    <th>Doctor Account ID</th>
-                    <th style={{ textAlign: 'right' }}>Actions</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {doctors.map((doctor) => (
-                    <tr key={doctor.doctorId}>
-                      <td style={{ fontWeight: 600, color: 'var(--slate-900)' }}>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-                          <div style={{
-                            width: '32px',
-                            height: '32px',
-                            borderRadius: '50%',
-                            backgroundColor: 'var(--primary-100)',
-                            color: 'var(--primary-800)',
-                            display: 'flex',
-                            alignItems: 'center',
-                            justifyContent: 'center',
-                            fontSize: '0.8125rem',
-                            fontWeight: 700,
-                          }}>
-                            {doctor.name ? doctor.name.charAt(0) : 'D'}
-                          </div>
-                          <span>{doctor.name}</span>
-                        </div>
-                      </td>
-                      <td>
-                        <span className="badge doctor" style={{ textTransform: 'none', fontWeight: 600 }}>
-                          {doctor.specialization}
-                        </span>
-                      </td>
-                      <td>
-                        <span className="code-chip">{doctor.doctorId}</span>
-                      </td>
-                      <td style={{ textAlign: 'right' }}>
-                        <button
-                          onClick={() => handleRemoveDoctor(doctor)}
-                          className="btn btn-danger btn-sm"
-                          disabled={deletingDoctorId === doctor.doctorId}
-                          title="Remove doctor from hospital"
-                        >
-                          <Trash2 size={14} />
-                          <span>
-                            {deletingDoctorId === doctor.doctorId ? 'Removing...' : 'Remove'}
-                          </span>
-                        </button>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+          ) : selectedCategory === null ? (
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(200px, 1fr))', gap: '1rem' }}>
+              {(hospital.departments || []).map((dept) => {
+                const count = doctors.filter(
+                  (d) => (d.specialization || 'General Medicine') === dept
+                ).length;
+                return (
+                  <div
+                    key={dept}
+                    className="card card-clickable"
+                    onClick={() => setSelectedCategory(dept)}
+                    style={{ textAlign: 'center', padding: '1.5rem 1rem' }}
+                  >
+                    <Stethoscope size={26} style={{ color: 'var(--primary-600)', margin: '0 auto 0.625rem' }} />
+                    <div style={{ fontWeight: 700, color: 'var(--slate-900)' }}>{dept}</div>
+                    <div style={{ fontSize: '0.8125rem', color: 'var(--slate-500)', marginTop: '0.25rem' }}>
+                      {count} doctor{count !== 1 ? 's' : ''}
+                    </div>
+                  </div>
+                );
+              })}
             </div>
+          ) : (
+            <>
+              <button
+                type="button"
+                onClick={() => setSelectedCategory(null)}
+                className="btn btn-secondary btn-sm"
+                style={{ display: 'inline-flex', alignItems: 'center', gap: '0.375rem', marginBottom: '1rem' }}
+              >
+                <ArrowLeft size={16} />
+                <span>Back to Categories</span>
+              </button>
+
+              <h3 style={{ fontSize: '1rem', fontWeight: 700, color: 'var(--slate-800)', marginBottom: '1rem' }}>
+                {selectedCategory} — Doctors
+              </h3>
+
+              {doctors.filter((d) => (d.specialization || 'General Medicine') === selectedCategory).length === 0 ? (
+                <div className="placeholder-box" style={{ minHeight: '140px' }}>
+                  <div className="placeholder-icon">
+                    <Stethoscope size={24} />
+                  </div>
+                  <div className="placeholder-title">No Doctors Assigned</div>
+                  <p className="placeholder-text">
+                    No doctors currently assigned to {selectedCategory}.
+                  </p>
+                </div>
+              ) : (
+                <div className="table-container">
+                  <table className="data-table">
+                    <thead>
+                      <tr>
+                        <th>Doctor Name</th>
+                        <th>Specialization</th>
+                        <th>Doctor Account ID</th>
+                        <th style={{ textAlign: 'right' }}>Actions</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {doctors
+                        .filter((d) => (d.specialization || 'General Medicine') === selectedCategory)
+                        .map((doctor) => (
+                          <tr key={doctor.doctorId}>
+                            <td style={{ fontWeight: 600, color: 'var(--slate-900)' }}>
+                              <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                                <div style={{
+                                  width: '32px',
+                                  height: '32px',
+                                  borderRadius: '50%',
+                                  backgroundColor: 'var(--primary-100)',
+                                  color: 'var(--primary-800)',
+                                  display: 'flex',
+                                  alignItems: 'center',
+                                  justifyContent: 'center',
+                                  fontSize: '0.8125rem',
+                                  fontWeight: 700,
+                                }}>
+                                  {doctor.name ? doctor.name.charAt(0) : 'D'}
+                                </div>
+                                <span>{doctor.name}</span>
+                              </div>
+                            </td>
+                            <td>
+                              <span className="badge doctor" style={{ textTransform: 'none', fontWeight: 600 }}>
+                                {doctor.specialization}
+                              </span>
+                            </td>
+                            <td>
+                              <span className="code-chip">{doctor.doctorId}</span>
+                            </td>
+                            <td style={{ textAlign: 'right' }}>
+                              <button
+                                onClick={() => handleRemoveDoctor(doctor)}
+                                className="btn btn-danger btn-sm"
+                                disabled={deletingDoctorId === doctor.doctorId}
+                                title="Remove doctor from hospital"
+                              >
+                                <Trash2 size={14} />
+                                <span>
+                                  {deletingDoctorId === doctor.doctorId ? 'Removing...' : 'Remove'}
+                                </span>
+                              </button>
+                            </td>
+                          </tr>
+                        ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </>
           )}
         </div>
       </main>
