@@ -40,67 +40,7 @@ const CHART_COLORS = [
   '#6366f1',
 ];
 
-function DashboardHospitalCard({ hospital, onDoctorAdded, navigate }) {
-  const [doctorId, setDoctorId] = useState('');
-  const [name, setName] = useState('');
-  const [specialization, setSpecialization] = useState('');
-  const [submitting, setSubmitting] = useState(false);
-  const [error, setError] = useState(null);
-  const [is409, setIs409] = useState(false);
-  const [success, setSuccess] = useState(null);
-
-  const handleAddDoctor = async (e) => {
-    e.preventDefault();
-    setError(null);
-    setIs409(false);
-    setSuccess(null);
-
-    if (!doctorId.trim() || !name.trim()) {
-      setError('Doctor ID and Doctor Name are required');
-      return;
-    }
-
-    setSubmitting(true);
-
-    try {
-      const payload = {
-        doctorId: doctorId.trim(),
-        name: name.trim(),
-      };
-      if (specialization.trim()) {
-        payload.specialization = specialization.trim();
-      }
-
-      const res = await fetch(`${HOSPITAL_API_URL}/api/hospitals/${hospital._id}/doctors`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify(payload),
-      });
-
-      const data = await res.json();
-
-      if (!res.ok) {
-        if (res.status === 409) {
-          setIs409(true);
-          throw new Error(data.message || 'Doctor is already assigned to this hospital');
-        }
-        throw new Error(data.message || 'Failed to add doctor');
-      }
-
-      setSuccess(data.message || 'Doctor successfully added');
-      setDoctorId('');
-      setName('');
-      setSpecialization('');
-      if (onDoctorAdded) await onDoctorAdded();
-    } catch (err) {
-      setError(err.message);
-    } finally {
-      setSubmitting(false);
-    }
-  };
-
+function DashboardHospitalCard({ hospital, navigate }) {
   return (
     <div
       style={{
@@ -246,95 +186,6 @@ function DashboardHospitalCard({ hospital, onDoctorAdded, navigate }) {
               {(hospital.departments || []).length}
             </strong>
           </div>
-        </div>
-
-        {/* Assigned Doctors List */}
-        {hospital.doctors && hospital.doctors.length > 0 && (
-          <div style={{ marginTop: '1rem', padding: '0.75rem', background: '#f8fafc', borderRadius: '8px' }}>
-            <span style={{ fontSize: '0.75rem', fontWeight: 700, color: '#64748b', textTransform: 'uppercase' }}>
-              Assigned Doctors:
-            </span>
-            <ul style={{ margin: '0.5rem 0 0 0', paddingLeft: '1.25rem', fontSize: '0.85rem', color: '#334155' }}>
-              {hospital.doctors.map((doc) => (
-                <li key={doc.doctorId} style={{ marginBottom: '0.2rem' }}>
-                  <strong>{doc.name}</strong> — <span style={{ color: '#059669' }}>{doc.specialization}</span> (ID: <code>{doc.doctorId}</code>)
-                </li>
-              ))}
-            </ul>
-          </div>
-        )}
-
-        {/* Add Doctor Quick Form */}
-        <div style={{ marginTop: '1.25rem', paddingTop: '1rem', borderTop: '1px solid #f1f5f9' }}>
-          <h4 style={{ margin: '0 0 0.5rem 0', color: '#334155', fontSize: '0.875rem' }}>+ Add Doctor to {hospital.name}</h4>
-
-          {error && (
-            <div
-              className="error-banner"
-              style={{
-                marginBottom: '0.5rem',
-                fontSize: '0.8rem',
-                backgroundColor: is409 ? '#fffbeb' : undefined,
-                borderColor: is409 ? '#fde68a' : undefined,
-                color: is409 ? '#b45309' : undefined,
-              }}
-            >
-              {is409 ? `Already Assigned: ${error}` : error}
-            </div>
-          )}
-
-          {success && (
-            <div style={{ backgroundColor: '#ecfdf5', border: '1px solid #a7f3d0', color: '#047857', padding: '0.4rem 0.6rem', borderRadius: '6px', marginBottom: '0.5rem', fontSize: '0.8rem' }}>
-              {success}
-            </div>
-          )}
-
-          <form onSubmit={handleAddDoctor} style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
-            <div style={{ display: 'flex', gap: '0.5rem' }}>
-              <input
-                type="text"
-                required
-                value={doctorId}
-                onChange={(e) => setDoctorId(e.target.value)}
-                placeholder="Doctor ID (e.g. doc1)"
-                style={{ flex: 1, padding: '0.4rem 0.6rem', borderRadius: '6px', border: '1px solid #cbd5e1', fontSize: '0.8rem' }}
-              />
-              <input
-                type="text"
-                required
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-                placeholder="Doctor Name"
-                style={{ flex: 1, padding: '0.4rem 0.6rem', borderRadius: '6px', border: '1px solid #cbd5e1', fontSize: '0.8rem' }}
-              />
-            </div>
-            <div style={{ display: 'flex', gap: '0.5rem' }}>
-              <input
-                type="text"
-                value={specialization}
-                onChange={(e) => setSpecialization(e.target.value)}
-                placeholder="Specialization (optional)"
-                style={{ flex: 1, padding: '0.4rem 0.6rem', borderRadius: '6px', border: '1px solid #cbd5e1', fontSize: '0.8rem' }}
-              />
-              <button
-                type="submit"
-                disabled={submitting}
-                style={{
-                  padding: '0.4rem 0.8rem',
-                  backgroundColor: submitting ? '#94a3b8' : '#059669',
-                  color: '#ffffff',
-                  border: 'none',
-                  borderRadius: '6px',
-                  fontWeight: 600,
-                  fontSize: '0.8rem',
-                  cursor: submitting ? 'not-allowed' : 'pointer',
-                  whiteSpace: 'nowrap',
-                }}
-              >
-                {submitting ? 'Adding...' : 'Add Doctor'}
-              </button>
-            </div>
-          </form>
         </div>
       </div>
 
@@ -847,7 +698,6 @@ export default function AdminDashboard() {
                 <DashboardHospitalCard
                   key={hospital._id}
                   hospital={hospital}
-                  onDoctorAdded={fetchHospitals}
                   navigate={navigate}
                 />
               ))}
