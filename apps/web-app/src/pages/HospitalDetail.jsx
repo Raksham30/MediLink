@@ -392,25 +392,27 @@ export default function HospitalDetail() {
             </div>
           ) : selectedCategory === null ? (
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(200px, 1fr))', gap: '1rem' }}>
-              {(hospital.departments || []).map((dept) => {
-                const count = doctors.filter(
-                  (d) => (d.specialization || 'General Medicine') === dept
-                ).length;
-                return (
-                  <div
-                    key={dept}
-                    className="card card-clickable"
-                    onClick={() => setSelectedCategory(dept)}
-                    style={{ textAlign: 'center', padding: '1.5rem 1rem' }}
-                  >
-                    <Stethoscope size={26} style={{ color: 'var(--primary-600)', margin: '0 auto 0.625rem' }} />
-                    <div style={{ fontWeight: 700, color: 'var(--slate-900)' }}>{dept}</div>
-                    <div style={{ fontSize: '0.8125rem', color: 'var(--slate-500)', marginTop: '0.25rem' }}>
-                      {count} doctor{count !== 1 ? 's' : ''}
+              {Array.from(
+                new Set([...(hospital.departments || []), ...Object.keys(specMap)])
+              )
+                .filter((dept) => (specMap[dept] || 0) > 0)
+                .map((dept) => {
+                  const count = specMap[dept];
+                  return (
+                    <div
+                      key={dept}
+                      className="card card-clickable"
+                      onClick={() => setSelectedCategory(dept)}
+                      style={{ textAlign: 'center', padding: '1.5rem 1rem' }}
+                    >
+                      <Stethoscope size={26} style={{ color: 'var(--primary-600)', margin: '0 auto 0.625rem' }} />
+                      <div style={{ fontWeight: 700, color: 'var(--slate-900)' }}>{dept}</div>
+                      <div style={{ fontSize: '0.8125rem', color: 'var(--slate-500)', marginTop: '0.25rem' }}>
+                        {count} doctor{count !== 1 ? 's' : ''}
+                      </div>
                     </div>
-                  </div>
-                );
-              })}
+                  );
+                })}
             </div>
           ) : (
             <>
