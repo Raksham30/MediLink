@@ -39,6 +39,12 @@ const appointmentSchema = new mongoose.Schema(
 appointmentSchema.index({ doctorId: 1, date: -1 });
 appointmentSchema.index({ patientId: 1, date: -1 });
 
+// Concurrency control: prevent duplicate active bookings for the same doctor at the same datetime
+appointmentSchema.index(
+  { doctorId: 1, date: 1 },
+  { unique: true, partialFilterExpression: { status: 'scheduled' } }
+);
+
 const Appointment = mongoose.model('Appointment', appointmentSchema);
 
 module.exports = Appointment;

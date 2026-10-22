@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { useAuth } from '../context/AuthContext';
 import Navbar from '../components/Navbar';
+import BookingModal from '../components/BookingModal';
 import {
   User,
   Calendar,
@@ -12,6 +13,9 @@ import {
   Clock,
   CheckCircle,
   AlertCircle,
+  Lock,
+  Timer,
+  RefreshCw,
 } from 'lucide-react';
 
 const HOSPITAL_API_URL = import.meta.env.VITE_HOSPITAL_API_URL || 'http://localhost:5002';
@@ -24,6 +28,12 @@ const STEP = {
   CATEGORIES: 'categories',
   DOCTORS: 'doctors',
   BOOKING: 'booking',
+};
+
+const getTodayDateString = () => {
+  const d = new Date();
+  const offset = d.getTimezoneOffset() * 60000;
+  return new Date(d.getTime() - offset).toISOString().split('T')[0];
 };
 
 export default function PatientDashboard() {
@@ -39,10 +49,15 @@ export default function PatientDashboard() {
   const [selectedCategory, setSelectedCategory] = useState(null);
   const [selectedDoctor, setSelectedDoctor] = useState(null);
 
-  // ── Booking form state ──────────────────────────────────────
-  const [bookingDate, setBookingDate] = useState('');
-  const [bookingTime, setBookingTime] = useState('');
-  const [booking, setBooking] = useState(false);
+  // ── Slot discovery & 5-minute hold booking state ────────────
+  const [selectedDate, setSelectedDate] = useState(getTodayDateString());
+  const [slots, setSlots] = useState([]);
+  const [loadingSlots, setLoadingSlots] = useState(false);
+  const [slotsError, setSlotsError] = useState(null);
+
+  const [holdingSlotDatetime, setHoldingSlotDatetime] = useState(null);
+  const [activeHold, setActiveHold] = useState(null);
+  const [isBookingModalOpen, setIsBookingModalOpen] = useState(false);
   const [bookingError, setBookingError] = useState(null);
   const [bookingSuccess, setBookingSuccess] = useState(null);
 
@@ -134,13 +149,60 @@ export default function PatientDashboard() {
     setStep(STEP.DOCTORS);
   };
 
+  // Fetch available slots for the selected doctor & date
+  const fetchSlots = async (doctorId, dateStr) => {
+    const docId = doctorId || selectedDoctor?.doctorId;
+    const date = dateStr || selectedDate;
+    if (!docId || !date) return;
+
+    try {
+      setLoadingSlots(true);
+      setSlotsError(null);
+      const patientParam = user?.id ? `&patientId=${encodeURIComponent(user.id)}` : '';
+      const res = await fetch(
+        `${APPOINTMENT_API_URL}/api/appointments/slots?doctorId=${encodeURIComponent(
+          docId
+        )}&date=${encodeURIComponent(date)}${patientParam}`
+      );
+      let data;
+      try {
+        data = await res.json();
+      } catch {
+        throw new Error('Appointment service returned an unreadable response.');
+      }
+
+      if (!res.ok) {
+        throw new Error(data.message || `Failed to fetch slots (HTTP ${res.status})`);
+      }
+
+      setSlots(data.data?.slots || []);
+    } catch (err) {
+      if (err instanceof TypeError) {
+        setSlotsError('Could not reach Appointment Service to check slots. Please try again.');
+      } else {
+        setSlotsError(err.message);
+      }
+    } finally {
+      setLoadingSlots(false);
+    }
+  };
+
   const chooseDoctor = (doctor) => {
     setSelectedDoctor(doctor);
-    setBookingDate('');
-    setBookingTime('');
     setBookingError(null);
     setBookingSuccess(null);
+    const today = getTodayDateString();
+    setSelectedDate(today);
     setStep(STEP.BOOKING);
+    fetchSlots(doctor.doctorId, today);
+  };
+
+  const handleDateChange = (newDate) => {
+    setSelectedDate(newDate);
+    setBookingError(null);
+    if (selectedDoctor?.doctorId) {
+      fetchSlots(selectedDoctor.doctorId, newDate);
+    }
   };
 
   const backTo = (target) => {
@@ -153,55 +215,77 @@ export default function PatientDashboard() {
     (d) => (d.specialization || 'General Medicine') === selectedCategory
   );
 
-  // ── Submit booking ───────────────────────────────────────────
-  const handleBookAppointment = async (e) => {
-    e.preventDefault();
-    if (!bookingDate || !bookingTime) {
-      setBookingError('Please choose both a date and a time.');
+  // ── 5-Minute Slot Hold Acquisition ───────────────────────────
+  const handleSlotClick = async (slot) => {
+    if (slot.status === 'booked' || slot.status === 'past') return;
+
+    // If already held by current patient, re-open modal with existing hold
+    if (slot.status === 'held' && slot.isHeldByMe && slot.holdId) {
+      setActiveHold({
+        holdId: slot.holdId,
+        date: slot.datetime,
+        doctorId: selectedDoctor.doctorId,
+        hospitalId: selectedHospital._id,
+        expiresAt: slot.holdExpiresAt,
+      });
+      setIsBookingModalOpen(true);
       return;
     }
 
-    const isoDate = new Date(`${bookingDate}T${bookingTime}`);
-    if (Number.isNaN(isoDate.getTime())) {
-      setBookingError('That date/time is invalid.');
+    if (slot.status === 'held') {
+      setBookingError(
+        'This slot is currently on hold by another patient. Please choose a different slot.'
+      );
       return;
     }
 
-    setBooking(true);
     setBookingError(null);
     setBookingSuccess(null);
+    setHoldingSlotDatetime(slot.datetime);
 
     try {
-      const res = await fetch(`${APPOINTMENT_API_URL}/api/appointments`, {
+      const res = await fetch(`${APPOINTMENT_API_URL}/api/appointments/slots/hold`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           patientId: user.id,
           doctorId: selectedDoctor.doctorId,
           hospitalId: selectedHospital._id,
-          date: isoDate.toISOString(),
+          date: slot.datetime,
         }),
       });
 
       const data = await res.json();
 
       if (!res.ok) {
-        throw new Error(data.message || 'Failed to book appointment');
+        throw new Error(data.message || 'Could not place temporary hold on slot');
       }
 
-      setBookingSuccess(
-        `Appointment booked with ${selectedDoctor.name} (${selectedDoctor.specialization}) at ${selectedHospital.name} on ${isoDate.toLocaleString()}.`
-      );
-      fetchAppointments();
+      // Hold acquired -> launch booking modal with countdown timer
+      setActiveHold(data.data);
+      setIsBookingModalOpen(true);
+      fetchSlots(selectedDoctor.doctorId, selectedDate);
     } catch (err) {
       if (err instanceof TypeError) {
-        setBookingError('Could not reach the Appointment service. Please try again shortly.');
+        setBookingError('Could not reach Appointment Service. Please try again shortly.');
       } else {
         setBookingError(err.message);
       }
+      fetchSlots(selectedDoctor.doctorId, selectedDate);
     } finally {
-      setBooking(false);
+      setHoldingSlotDatetime(null);
     }
+  };
+
+  const handleBookingConfirmed = (appointment) => {
+    setIsBookingModalOpen(false);
+    setActiveHold(null);
+    const dateObj = new Date(appointment.date);
+    setBookingSuccess(
+      `Appointment booked successfully with ${selectedDoctor.name} (${selectedDoctor.specialization}) at ${selectedHospital.name} on ${dateObj.toLocaleString()}.`
+    );
+    fetchAppointments();
+    fetchSlots(selectedDoctor.doctorId, selectedDate);
   };
 
   return (
@@ -495,80 +579,359 @@ export default function PatientDashboard() {
             </>
           )}
 
-          {/* Step: Booking */}
+          {/* Step: Booking & Slot Selection */}
           {step === STEP.BOOKING && selectedHospital && selectedDoctor && (
             <>
               <BackBar onBack={() => backTo(STEP.DOCTORS)} label="Back to Doctors" />
 
-              <div style={{
-                backgroundColor: 'var(--slate-50)',
-                border: '1px solid var(--slate-200)',
-                borderRadius: 'var(--radius-md)',
-                padding: '1.25rem',
-                marginBottom: '1.25rem',
-              }}>
-                <div style={{ fontWeight: 700, color: 'var(--slate-900)' }}>{selectedDoctor.name}</div>
-                <div style={{ fontSize: '0.875rem', color: 'var(--primary-700)', marginBottom: '0.375rem' }}>{selectedDoctor.specialization}</div>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '0.375rem', color: 'var(--slate-500)', fontSize: '0.875rem' }}>
-                  <Building2 size={15} />
-                  <span>{selectedHospital.name}</span>
+              {/* Selected Doctor Summary Card */}
+              <div
+                style={{
+                  backgroundColor: 'var(--slate-50)',
+                  border: '1px solid var(--slate-200)',
+                  borderRadius: 'var(--radius-md)',
+                  padding: '1.25rem',
+                  marginBottom: '1.5rem',
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  alignItems: 'center',
+                  flexWrap: 'wrap',
+                  gap: '1rem',
+                }}
+              >
+                <div>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', marginBottom: '0.25rem' }}>
+                    <Stethoscope size={18} style={{ color: 'var(--primary-600)' }} />
+                    <h3 style={{ fontSize: '1.125rem', fontWeight: 700, color: 'var(--slate-900)', margin: 0 }}>
+                      {selectedDoctor.name}
+                    </h3>
+                  </div>
+                  <div style={{ fontSize: '0.875rem', color: 'var(--primary-700)', fontWeight: 600, marginBottom: '0.375rem' }}>
+                    {selectedDoctor.specialization}
+                  </div>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.375rem', color: 'var(--slate-500)', fontSize: '0.875rem' }}>
+                    <Building2 size={15} />
+                    <span>{selectedHospital.name}</span>
+                    {selectedHospital.address && <span>• {selectedHospital.address}</span>}
+                  </div>
+                </div>
+
+                <div
+                  style={{
+                    backgroundColor: 'var(--primary-50)',
+                    border: '1px solid var(--primary-200)',
+                    padding: '0.625rem 1rem',
+                    borderRadius: 'var(--radius-md)',
+                    fontSize: '0.8125rem',
+                    color: 'var(--primary-800)',
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: '0.5rem',
+                  }}
+                >
+                  <Timer size={16} />
+                  <span>5-Minute Exclusive Hold on Selection</span>
                 </div>
               </div>
 
-              {bookingSuccess ? (
-                <div className="alert alert-success">
+              {/* Success Notification */}
+              {bookingSuccess && (
+                <div className="alert alert-success" style={{ marginBottom: '1.5rem' }}>
                   <CheckCircle size={18} style={{ flexShrink: 0 }} />
                   <div>{bookingSuccess}</div>
                 </div>
-              ) : (
-                <form onSubmit={handleBookAppointment}>
-                  {bookingError && (
-                    <div className="alert alert-error">
-                      <AlertCircle size={18} style={{ flexShrink: 0 }} />
-                      <div>{bookingError}</div>
-                    </div>
-                  )}
+              )}
 
-                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: '1rem' }}>
-                    <div className="form-group" style={{ marginBottom: 0 }}>
-                      <label className="form-label" htmlFor="booking-date">Date</label>
-                      <input
-                        id="booking-date"
-                        type="date"
-                        className="form-input"
-                        min={new Date().toISOString().split('T')[0]}
-                        value={bookingDate}
-                        onChange={(e) => setBookingDate(e.target.value)}
-                        required
-                      />
-                    </div>
-                    <div className="form-group" style={{ marginBottom: 0 }}>
-                      <label className="form-label" htmlFor="booking-time">Time</label>
-                      <input
-                        id="booking-time"
-                        type="time"
-                        className="form-input"
-                        value={bookingTime}
-                        onChange={(e) => setBookingTime(e.target.value)}
-                        required
-                      />
-                    </div>
+              {/* Error Notification */}
+              {bookingError && (
+                <div className="alert alert-error" style={{ marginBottom: '1.5rem' }}>
+                  <AlertCircle size={18} style={{ flexShrink: 0 }} />
+                  <div>{bookingError}</div>
+                </div>
+              )}
+
+              {/* Date Selection Bar */}
+              <div
+                style={{
+                  backgroundColor: '#ffffff',
+                  border: '1px solid var(--slate-200)',
+                  borderRadius: 'var(--radius-lg)',
+                  padding: '1.25rem',
+                  marginBottom: '1.5rem',
+                  boxShadow: 'var(--shadow-sm)',
+                }}
+              >
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '1rem', marginBottom: '1rem' }}>
+                  <div>
+                    <h4 style={{ fontSize: '1rem', fontWeight: 700, color: 'var(--slate-900)', margin: '0 0 0.25rem' }}>
+                      Choose Appointment Date
+                    </h4>
+                    <p style={{ fontSize: '0.8125rem', color: 'var(--slate-500)', margin: 0 }}>
+                      Select a date to view real-time slot availability for{' '}
+                      {selectedDoctor.name.startsWith('Dr.')
+                        ? selectedDoctor.name
+                        : `Dr. ${selectedDoctor.name}`}
+                    </p>
                   </div>
 
                   <button
-                    type="submit"
-                    className="btn btn-primary btn-lg"
-                    style={{ width: '100%', marginTop: '1.25rem' }}
-                    disabled={booking}
+                    type="button"
+                    onClick={() => fetchSlots(selectedDoctor.doctorId, selectedDate)}
+                    disabled={loadingSlots}
+                    className="btn btn-secondary btn-sm"
+                    style={{ display: 'flex', alignItems: 'center', gap: '0.375rem' }}
+                    title="Refresh slots"
                   >
-                    {booking ? 'Booking...' : 'Confirm Appointment'}
+                    <RefreshCw size={14} className={loadingSlots ? 'spin' : ''} />
+                    <span>{loadingSlots ? 'Refreshing...' : 'Refresh Availability'}</span>
                   </button>
-                </form>
-              )}
+                </div>
+
+                {/* Quick Date Pills & Date Input */}
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.75rem', alignItems: 'center' }}>
+                  {[0, 1, 2, 3].map((daysAhead) => {
+                    const d = new Date();
+                    d.setDate(d.getDate() + daysAhead);
+                    const offset = d.getTimezoneOffset() * 60000;
+                    const dateStr = new Date(d.getTime() - offset).toISOString().split('T')[0];
+
+                    const label =
+                      daysAhead === 0
+                        ? 'Today'
+                        : daysAhead === 1
+                        ? 'Tomorrow'
+                        : d.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
+
+                    const isSelected = selectedDate === dateStr;
+
+                    return (
+                      <button
+                        key={dateStr}
+                        type="button"
+                        onClick={() => handleDateChange(dateStr)}
+                        className={`btn btn-sm ${isSelected ? 'btn-primary' : 'btn-secondary'}`}
+                        style={{
+                          borderRadius: '999px',
+                          padding: '0.375rem 0.875rem',
+                          fontWeight: isSelected ? 700 : 500,
+                        }}
+                      >
+                        {label}
+                      </button>
+                    );
+                  })}
+
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', marginLeft: 'auto' }}>
+                    <Calendar size={16} style={{ color: 'var(--slate-400)' }} />
+                    <input
+                      type="date"
+                      className="form-input"
+                      style={{ padding: '0.375rem 0.625rem', fontSize: '0.875rem', width: 'auto' }}
+                      min={getTodayDateString()}
+                      value={selectedDate}
+                      onChange={(e) => handleDateChange(e.target.value)}
+                    />
+                  </div>
+                </div>
+              </div>
+
+              {/* Slot Availability Section */}
+              <div
+                style={{
+                  backgroundColor: '#ffffff',
+                  border: '1px solid var(--slate-200)',
+                  borderRadius: 'var(--radius-lg)',
+                  padding: '1.25rem',
+                  boxShadow: 'var(--shadow-sm)',
+                }}
+              >
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '0.75rem', marginBottom: '1.25rem' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                    <Clock size={18} style={{ color: 'var(--primary-600)' }} />
+                    <h4 style={{ fontSize: '1rem', fontWeight: 700, color: 'var(--slate-900)', margin: 0 }}>
+                      Available Consultation Slots
+                    </h4>
+                  </div>
+
+                  {/* Status Legend */}
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '1rem', fontSize: '0.75rem', color: 'var(--slate-600)' }}>
+                    <span style={{ display: 'flex', alignItems: 'center', gap: '0.375rem' }}>
+                      <span style={{ width: '10px', height: '10px', borderRadius: '50%', backgroundColor: 'var(--success-500, #22c55e)' }}></span>
+                      Available
+                    </span>
+                    <span style={{ display: 'flex', alignItems: 'center', gap: '0.375rem' }}>
+                      <span style={{ width: '10px', height: '10px', borderRadius: '50%', backgroundColor: 'var(--warning-500, #f59e0b)' }}></span>
+                      On Hold (5m)
+                    </span>
+                    <span style={{ display: 'flex', alignItems: 'center', gap: '0.375rem' }}>
+                      <span style={{ width: '10px', height: '10px', borderRadius: '50%', backgroundColor: 'var(--slate-400, #94a3b8)' }}></span>
+                      Booked
+                    </span>
+                  </div>
+                </div>
+
+                {loadingSlots ? (
+                  <div style={{ textAlign: 'center', padding: '3rem 1rem', color: 'var(--slate-500)' }}>
+                    <div style={{ fontSize: '0.9375rem', fontWeight: 600 }}>Checking doctor availability...</div>
+                    <p style={{ fontSize: '0.8125rem', marginTop: '0.25rem' }}>Loading verified slots from schedule</p>
+                  </div>
+                ) : slotsError ? (
+                  <div className="alert alert-error" style={{ margin: 0 }}>
+                    <AlertCircle size={18} style={{ flexShrink: 0 }} />
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', width: '100%' }}>
+                      <span>{slotsError}</span>
+                      <button
+                        type="button"
+                        onClick={() => fetchSlots(selectedDoctor.doctorId, selectedDate)}
+                        className="btn btn-secondary btn-sm"
+                        style={{ marginLeft: '1rem' }}
+                      >
+                        Retry
+                      </button>
+                    </div>
+                  </div>
+                ) : slots.length === 0 ? (
+                  <div className="placeholder-box" style={{ minHeight: '160px' }}>
+                    <Clock size={28} style={{ color: 'var(--slate-400)' }} />
+                    <div className="placeholder-title">No Slots Found</div>
+                    <p className="placeholder-text">Please choose another date above to view availability.</p>
+                  </div>
+                ) : (
+                  <div
+                    style={{
+                      display: 'grid',
+                      gridTemplateColumns: 'repeat(auto-fill, minmax(135px, 1fr))',
+                      gap: '0.75rem',
+                    }}
+                  >
+                    {slots.map((slot) => {
+                      const isHoldingThis = holdingSlotDatetime === slot.datetime;
+                      const isAvailable = slot.status === 'available';
+                      const isHeld = slot.status === 'held';
+                      const isHeldByMe = isHeld && slot.isHeldByMe;
+                      const isBooked = slot.status === 'booked';
+                      const isPast = slot.status === 'past';
+
+                      // Style determination
+                      let btnBg = '#ffffff';
+                      let btnBorder = '1px solid var(--slate-200)';
+                      let btnColor = 'var(--slate-800)';
+                      let cursor = 'pointer';
+                      let statusText = 'Available';
+                      let statusBadgeColor = 'var(--success-700, #15803d)';
+                      let statusBadgeBg = 'var(--success-50, #f0fdf4)';
+
+                      if (isHeldByMe) {
+                        btnBg = 'var(--primary-50, #f0f9ff)';
+                        btnBorder = '2px solid var(--primary-600, #0284c7)';
+                        btnColor = 'var(--primary-900, #0c4a6e)';
+                        statusText = 'Your Hold';
+                        statusBadgeColor = 'var(--primary-700, #0369a1)';
+                        statusBadgeBg = 'var(--primary-100, #e0f2fe)';
+                      } else if (isHeld) {
+                        btnBg = 'var(--warning-50, #fffbeb)';
+                        btnBorder = '1.5px solid var(--warning-300, #fcd34d)';
+                        btnColor = 'var(--warning-800, #92400e)';
+                        cursor = 'not-allowed';
+                        statusText = 'Held';
+                        statusBadgeColor = 'var(--warning-700, #b45309)';
+                        statusBadgeBg = 'var(--warning-100, #fef3c7)';
+                      } else if (isBooked) {
+                        btnBg = 'var(--slate-100, #f1f5f9)';
+                        btnBorder = '1px solid var(--slate-200, #e2e8f0)';
+                        btnColor = 'var(--slate-400, #94a3b8)';
+                        cursor = 'not-allowed';
+                        statusText = 'Booked';
+                        statusBadgeColor = 'var(--slate-500, #64748b)';
+                        statusBadgeBg = 'var(--slate-200, #e2e8f0)';
+                      } else if (isPast) {
+                        btnBg = 'var(--slate-50, #f8fafc)';
+                        btnBorder = '1px dashed var(--slate-200, #e2e8f0)';
+                        btnColor = 'var(--slate-400, #94a3b8)';
+                        cursor = 'not-allowed';
+                        statusText = 'Past';
+                        statusBadgeColor = 'var(--slate-400, #94a3b8)';
+                        statusBadgeBg = 'var(--slate-100, #f1f5f9)';
+                      }
+
+                      return (
+                        <button
+                          key={slot.datetime}
+                          type="button"
+                          onClick={() => handleSlotClick(slot)}
+                          disabled={isBooked || isPast || (isHeld && !isHeldByMe) || isHoldingThis}
+                          style={{
+                            backgroundColor: btnBg,
+                            border: btnBorder,
+                            color: btnColor,
+                            borderRadius: 'var(--radius-md)',
+                            padding: '0.75rem 0.5rem',
+                            display: 'flex',
+                            flexDirection: 'column',
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                            gap: '0.375rem',
+                            cursor,
+                            transition: 'all 0.15s ease',
+                            boxShadow: isAvailable || isHeldByMe ? 'var(--shadow-sm)' : 'none',
+                            position: 'relative',
+                            opacity: isBooked || isPast || (isHeld && !isHeldByMe) ? 0.75 : 1,
+                          }}
+                          className={isAvailable ? 'card-clickable' : ''}
+                        >
+                          <div style={{ display: 'flex', alignItems: 'center', gap: '0.375rem', fontWeight: 700, fontSize: '0.9375rem' }}>
+                            {isHeld ? <Lock size={13} /> : <Clock size={13} />}
+                            <span>{slot.time}</span>
+                          </div>
+
+                          <span
+                            style={{
+                              fontSize: '0.6875rem',
+                              fontWeight: 700,
+                              textTransform: 'uppercase',
+                              letterSpacing: '0.04em',
+                              padding: '0.125rem 0.5rem',
+                              borderRadius: '999px',
+                              backgroundColor: statusBadgeBg,
+                              color: statusBadgeColor,
+                            }}
+                          >
+                            {isHoldingThis ? 'Holding...' : statusText}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
             </>
           )}
         </div>
       </main>
+
+      {/* 5-Minute Slot Hold Booking Modal */}
+      {isBookingModalOpen && activeHold && (
+        <BookingModal
+          isOpen={isBookingModalOpen}
+          onClose={() => {
+            setIsBookingModalOpen(false);
+            setActiveHold(null);
+            if (selectedDoctor?.doctorId) {
+              fetchSlots(selectedDoctor.doctorId, selectedDate);
+            }
+          }}
+          hold={activeHold}
+          patient={user}
+          doctor={selectedDoctor}
+          hospital={selectedHospital}
+          onConfirmed={handleBookingConfirmed}
+          onExpired={() => {
+            if (selectedDoctor?.doctorId) {
+              fetchSlots(selectedDoctor.doctorId, selectedDate);
+            }
+          }}
+        />
+      )}
     </div>
   );
 }
