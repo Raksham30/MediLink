@@ -6,19 +6,24 @@
   "scripts": {
     "start": "node src/server.js",
     "dev": "nodemon src/server.js",
-    "test": "node --test tests/booking.test.js"
+    "test": "node --test tests/booking.test.js tests/cancellation.test.js"
   },
   "dependencies": {
     "cors": "^2.8.5",
     "dotenv": "^16.4.7",
     "express": "^4.21.1",
     "helmet": "^8.0.0",
+    "jsonwebtoken": "^9.0.3",
     "mongoose": "^8.8.4",
     "morgan": "^1.10.0"
   },
   "devDependencies": {
     "nodemon": "^3.1.7"
   },
-  "keywords": ["appointment", "microservice", "medilink"],
+  "keywords": [
+    "appointment",
+    "microservice",
+    "medilink"
+  ],
   "license": "ISC"
 }

@@ -47,6 +47,30 @@ const appointmentSchema = new mongoose.Schema(
       },
       default: 'pending',
     },
+    // Cancellation tracking and notification integration fields
+    cancellationReason: {
+      type: String,
+      trim: true,
+      default: null,
+    },
+    cancelledBy: {
+      type: String,
+      trim: true,
+      default: null,
+    },
+    cancelledByRole: {
+      type: String,
+      enum: ['patient', 'doctor', 'admin', null],
+      default: null,
+    },
+    cancelledAt: {
+      type: Date,
+      default: null,
+    },
+    cancellationEvent: {
+      type: mongoose.Schema.Types.Mixed,
+      default: null,
+    },
   },
   {
     timestamps: true,

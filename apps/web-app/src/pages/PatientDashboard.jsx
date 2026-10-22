@@ -3,6 +3,7 @@ import { useLocation } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import Navbar from '../components/Navbar';
 import BookingModal from '../components/BookingModal';
+import CancellationModal from '../components/CancellationModal';
 import {
   User,
   Calendar,
@@ -16,6 +17,7 @@ import {
   AlertCircle,
   Lock,
   RefreshCw,
+  X,
 } from 'lucide-react';
 
 const HOSPITAL_API_URL = import.meta.env.VITE_HOSPITAL_API_URL || 'http://localhost:5002';
@@ -37,7 +39,7 @@ const getTodayDateString = () => {
 };
 
 export default function PatientDashboard() {
-  const { user } = useAuth();
+  const { user, accessToken } = useAuth();
   const location = useLocation();
 
   // Pick up success notification if returning from checkout
@@ -71,10 +73,23 @@ export default function PatientDashboard() {
   const [bookingError, setBookingError] = useState(null);
   const [bookingSuccess, setBookingSuccess] = useState(null);
 
-  // ── This patient's existing appointments ────────────────────
+  // ── This patient's existing appointments & cancellation state ──
   const [appointments, setAppointments] = useState([]);
   const [loadingAppointments, setLoadingAppointments] = useState(true);
   const [appointmentsError, setAppointmentsError] = useState(null);
+  const [cancellingAppointment, setCancellingAppointment] = useState(null);
+  const [cancellationSuccess, setCancellationSuccess] = useState(null);
+
+  const handleCancellationSuccess = (_cancelledAppt) => {
+    setCancellationSuccess('Appointment successfully cancelled. The reserved slot has been released.');
+    if (user?.id) {
+      fetchAppointments();
+    }
+    const docId = selectedDoctor?.doctorId || selectedDoctor?._id;
+    if (docId && selectedDate) {
+      fetchSlots(docId, selectedDate);
+    }
+  };
 
   // Fetch hospitals from the real backend (patient-safe endpoint — no
   // hardcoded frontend data, and adminId is never sent to the patient).
@@ -368,19 +383,64 @@ export default function PatientDashboard() {
 
         {/* My Appointments */}
         <div className="card" style={{ marginBottom: '1.75rem' }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', marginBottom: '1.25rem' }}>
-            <div className="stat-icon-wrapper" style={{ width: '40px', height: '40px' }}>
-              <Calendar size={22} />
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '1.25rem' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
+              <div className="stat-icon-wrapper" style={{ width: '40px', height: '40px' }}>
+                <Calendar size={22} />
+              </div>
+              <div>
+                <h2 style={{ fontSize: '1.25rem', fontWeight: 700, color: 'var(--slate-900)' }}>
+                  My Appointments
+                </h2>
+                <p style={{ fontSize: '0.8125rem', color: 'var(--slate-500)' }}>
+                  Your scheduled and past visits
+                </p>
+              </div>
             </div>
-            <div>
-              <h2 style={{ fontSize: '1.25rem', fontWeight: 700, color: 'var(--slate-900)' }}>
-                My Appointments
-              </h2>
-              <p style={{ fontSize: '0.8125rem', color: 'var(--slate-500)' }}>
-                Your scheduled and past visits
-              </p>
-            </div>
+            {appointments.length > 0 && (
+              <button
+                type="button"
+                className="btn btn-secondary btn-sm"
+                onClick={fetchAppointments}
+                style={{ display: 'flex', alignItems: 'center', gap: '0.375rem' }}
+              >
+                <RefreshCw size={14} /> Refresh
+              </button>
+            )}
           </div>
+
+          {cancellationSuccess && (
+            <div
+              className="alert alert-success"
+              style={{
+                marginBottom: '1rem',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+              }}
+            >
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                <CheckCircle size={18} style={{ color: 'var(--success-600)', flexShrink: 0 }} />
+                <span>{cancellationSuccess}</span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setCancellationSuccess(null)}
+                style={{
+                  background: 'none',
+                  border: 'none',
+                  cursor: 'pointer',
+                  color: 'var(--success-700)',
+                  display: 'flex',
+                  alignItems: 'center',
+                  padding: '0.25rem',
+                }}
+                aria-label="Dismiss message"
+              >
+                <X size={16} />
+              </button>
+            </div>
+          )}
 
           {loadingAppointments ? (
             <p style={{ color: 'var(--slate-500)' }}>Loading your appointments...</p>
@@ -408,6 +468,7 @@ export default function PatientDashboard() {
                     <th>Doctor</th>
                     <th>Patient</th>
                     <th>Status</th>
+                    <th style={{ textAlign: 'right' }}>Actions</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -433,9 +494,45 @@ export default function PatientDashboard() {
                         )}
                       </td>
                       <td>
-                        <span className={`badge status-${appt.status?.toLowerCase()}`}>
-                          {appt.status}
-                        </span>
+                        <div>
+                          <span className={`badge status-${appt.status?.toLowerCase()}`}>
+                            {appt.status}
+                          </span>
+                          {appt.status === 'cancelled' && appt.cancellationReason && (
+                            <div
+                              style={{
+                                fontSize: '0.75rem',
+                                color: 'var(--danger-700)',
+                                marginTop: '0.35rem',
+                                maxWidth: '240px',
+                                lineHeight: 1.3,
+                              }}
+                              title={appt.cancellationReason}
+                            >
+                              <strong style={{ fontWeight: 600 }}>Reason:</strong> {appt.cancellationReason}
+                            </div>
+                          )}
+                        </div>
+                      </td>
+                      <td style={{ textAlign: 'right' }}>
+                        {appt.status === 'scheduled' ? (
+                          <button
+                            type="button"
+                            className="btn btn-danger btn-sm"
+                            style={{
+                              padding: '0.25rem 0.625rem',
+                              fontSize: '0.75rem',
+                              fontWeight: 600,
+                            }}
+                            onClick={() => setCancellingAppointment(appt)}
+                          >
+                            Cancel
+                          </button>
+                        ) : (
+                          <span style={{ fontSize: '0.75rem', color: 'var(--slate-400)' }}>
+                            —
+                          </span>
+                        )}
                       </td>
                     </tr>
                   ))}
@@ -934,6 +1031,19 @@ export default function PatientDashboard() {
               fetchSlots(selectedDoctor.doctorId, selectedDate);
             }
           }}
+        />
+      )}
+
+      {/* Appointment Cancellation Modal */}
+      {cancellingAppointment && (
+        <CancellationModal
+          isOpen={!!cancellingAppointment}
+          onClose={() => setCancellingAppointment(null)}
+          appointment={cancellingAppointment}
+          onSuccess={handleCancellationSuccess}
+          role="patient"
+          user={user}
+          token={accessToken}
         />
       )}
     </div>

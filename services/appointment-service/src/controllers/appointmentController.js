@@ -1,3 +1,4 @@
+const mongoose = require('mongoose');
 const Appointment = require('../models/Appointment');
 const SlotHold = require('../models/SlotHold');
 
@@ -248,8 +249,377 @@ const getAppointmentsByPatient = async (req, res, next) => {
   }
 };
 
+/**
+ * Helper to format date display in cancellation events.
+ */
+const formatSlotDisplay = (date) => {
+  return date.toLocaleString('en-US', {
+    weekday: 'short',
+    month: 'short',
+    day: 'numeric',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: true,
+    timeZone: 'UTC',
+  });
+};
+
+/**
+ * POST /api/appointments/:id/cancel
+ * PATCH /api/appointments/:id/cancel
+ * Cancels a scheduled appointment.
+ *
+ * Backend validation rules:
+ * 1. Validates appointment ID format.
+ * 2. Requires non-empty, non-whitespace cancellation reason.
+ * 3. Enforces authorization: requester must be the assigned patient, the assigned doctor, or an admin.
+ * 4. Rejects unauthorized cancellation attempts with 403 Forbidden.
+ * 5. Rejects already-cancelled appointments with 409 Conflict (idempotency & duplicate prevention).
+ * 6. Rejects completed appointments with 400 Bad Request.
+ * 7. Atomically transitions status to 'cancelled', records reason, user ID, role, and timestamp.
+ * 8. Releases associated SlotHold record so the slot becomes immediately re-bookable.
+ * 9. Persists and returns structured cancellationEvent for Member 3's notification system.
+ */
+const cancelAppointment = async (req, res, next) => {
+  try {
+    const { id } = req.params;
+    const { reason } = req.body || {};
+    const user = req.user;
+
+    // 1. Validate ID format
+    if (!id || !mongoose.Types.ObjectId.isValid(id)) {
+      return res.status(400).json({
+        success: false,
+        code: 400,
+        message: 'Invalid appointment ID format.',
+      });
+    }
+
+    // 2. Validate cancellation reason: mandatory, non-empty, non-whitespace
+    if (!reason || typeof reason !== 'string' || !reason.trim()) {
+      return res.status(400).json({
+        success: false,
+        code: 400,
+        message: 'Cancellation reason is required and cannot be empty or whitespace only.',
+      });
+    }
+
+    const trimmedReason = reason.trim();
+    if (trimmedReason.length < 3) {
+      return res.status(400).json({
+        success: false,
+        code: 400,
+        message: 'Cancellation reason must be at least 3 characters long.',
+      });
+    }
+
+    // 3. Find the appointment
+    const appointment = await Appointment.findById(id);
+
+    if (!appointment) {
+      return res.status(404).json({
+        success: false,
+        code: 404,
+        message: 'Appointment not found.',
+      });
+    }
+
+    // 4. Duplicate cancellation prevention
+    if (appointment.status === 'cancelled') {
+      return res.status(409).json({
+        success: false,
+        code: 409,
+        message: 'Appointment has already been cancelled. Duplicate cancellation is not permitted.',
+        data: {
+          appointmentId: appointment._id,
+          status: appointment.status,
+          cancelledAt: appointment.cancelledAt,
+          cancellationReason: appointment.cancellationReason,
+        },
+      });
+    }
+
+    // 5. Status eligibility check
+    if (appointment.status === 'completed') {
+      return res.status(400).json({
+        success: false,
+        code: 400,
+        message: 'Cannot cancel an appointment that has already been completed.',
+      });
+    }
+
+    if (appointment.status !== 'scheduled') {
+      return res.status(400).json({
+        success: false,
+        code: 400,
+        message: `Cannot cancel appointment with status "${appointment.status}". Only scheduled appointments can be cancelled.`,
+      });
+    }
+
+    // 6. Backend Authorization Check
+    // User must be authenticated
+    if (!user || !user.userId) {
+      return res.status(401).json({
+        success: false,
+        code: 401,
+        message: 'Authentication required to cancel an appointment.',
+      });
+    }
+
+    const isPatient = String(user.userId) === String(appointment.patientId);
+    const isDoctor = String(user.userId) === String(appointment.doctorId);
+    const isAdmin = user.role === 'admin';
+
+    if (!isPatient && !isDoctor && !isAdmin) {
+      return res.status(403).json({
+        success: false,
+        code: 403,
+        message: 'Forbidden: You are not authorized to cancel this appointment. Only the assigned patient or doctor can cancel.',
+      });
+    }
+
+    const cancellingRole = isAdmin
+      ? 'admin'
+      : isPatient
+      ? 'patient'
+      : 'doctor';
+
+    const now = new Date();
+    const formattedDate = formatSlotDisplay(new Date(appointment.date));
+
+    // 7. Structured cancellation event contract for Member 3's notification system
+    const cancellationEvent = {
+      eventId: `evt_cancel_${appointment._id}_${Date.now()}`,
+      eventType: 'APPOINTMENT_CANCELLED',
+      timestamp: now.toISOString(),
+      appointmentId: appointment._id.toString(),
+      hospitalId: appointment.hospitalId,
+      doctorId: appointment.doctorId,
+      patientId: appointment.patientId,
+      patientName: appointment.patientName || '',
+      issueDescription: appointment.issueDescription || '',
+      appointmentDate: appointment.date.toISOString(),
+      formattedAppointmentDate: formattedDate,
+      cancelledBy: user.userId,
+      cancelledByRole: cancellingRole,
+      reason: trimmedReason,
+      cancellationReason: trimmedReason,
+      recipients: [
+        {
+          recipientId: appointment.doctorId,
+          role: 'doctor',
+          action: 'notify_cancellation',
+          isInitiator: cancellingRole === 'doctor',
+        },
+        {
+          recipientId: appointment.patientId,
+          role: 'patient',
+          action: 'confirm_cancellation',
+          isInitiator: cancellingRole === 'patient',
+        },
+      ],
+    };
+
+    // 8. Atomic state transition with transaction safeguard
+    let session = null;
+    let useTransaction = false;
+
+    try {
+      session = await mongoose.startSession();
+      session.startTransaction();
+      useTransaction = true;
+    } catch {
+      // Standalone single-node fallback (e.g. in test runner without replica set)
+      session = null;
+      useTransaction = false;
+    }
+
+    try {
+      const queryOptions = session ? { session, new: true } : { new: true };
+
+      // Concurrency safeguard: conditional match on status: 'scheduled' prevents race conditions
+      const updatedAppointment = await Appointment.findOneAndUpdate(
+        { _id: appointment._id, status: 'scheduled' },
+        {
+          $set: {
+            status: 'cancelled',
+            cancellationReason: trimmedReason,
+            cancelledBy: user.userId,
+            cancelledByRole: cancellingRole,
+            cancelledAt: now,
+            cancellationEvent,
+          },
+        },
+        queryOptions
+      );
+
+      if (!updatedAppointment) {
+        if (useTransaction && session) {
+          await session.abortTransaction();
+        }
+        return res.status(409).json({
+          success: false,
+          code: 409,
+          message: 'Appointment was modified concurrently or has already been cancelled.',
+        });
+      }
+
+      // 9. Release the associated SlotHold so the slot can be booked again immediately
+      await SlotHold.updateMany(
+        {
+          doctorId: appointment.doctorId,
+          date: appointment.date,
+          status: { $in: ['confirmed', 'held'] },
+        },
+        {
+          $set: {
+            status: 'released',
+            expiresAt: new Date(0),
+          },
+        },
+        session ? { session } : {}
+      );
+
+      if (useTransaction && session) {
+        await session.commitTransaction();
+      }
+
+      return res.status(200).json({
+        success: true,
+        message: 'Appointment cancelled successfully. The slot has been released.',
+        data: {
+          appointment: updatedAppointment,
+          cancellationEvent,
+        },
+      });
+    } catch (txError) {
+      if (useTransaction && session) {
+        await session.abortTransaction();
+      }
+      throw txError;
+    } finally {
+      if (session) {
+        session.endSession();
+      }
+    }
+  } catch (error) {
+    next(error);
+  }
+};
+
+/**
+ * GET /api/appointments/:id
+ * Fetches single appointment details, including cancellation data if cancelled.
+ */
+const getAppointmentById = async (req, res, next) => {
+  try {
+    const { id } = req.params;
+
+    if (!id || !mongoose.Types.ObjectId.isValid(id)) {
+      return res.status(400).json({
+        success: false,
+        code: 400,
+        message: 'Invalid appointment ID format.',
+      });
+    }
+
+    const appointment = await Appointment.findById(id);
+
+    if (!appointment) {
+      return res.status(404).json({
+        success: false,
+        code: 404,
+        message: 'Appointment not found.',
+      });
+    }
+
+    res.status(200).json({
+      success: true,
+      data: appointment,
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+/**
+ * GET /api/appointments/:id/cancellation-event
+ * Exposes reliable cancellation event payload for Member 3's notification system.
+ */
+const getCancellationEvent = async (req, res, next) => {
+  try {
+    const { id } = req.params;
+
+    if (!id || !mongoose.Types.ObjectId.isValid(id)) {
+      return res.status(400).json({
+        success: false,
+        code: 400,
+        message: 'Invalid appointment ID format.',
+      });
+    }
+
+    const appointment = await Appointment.findById(id);
+
+    if (!appointment) {
+      return res.status(404).json({
+        success: false,
+        code: 404,
+        message: 'Appointment not found.',
+      });
+    }
+
+    if (appointment.status !== 'cancelled' || !appointment.cancellationEvent) {
+      return res.status(404).json({
+        success: false,
+        code: 404,
+        message: 'No cancellation event found. Appointment is not cancelled.',
+      });
+    }
+
+    res.status(200).json({
+      success: true,
+      data: appointment.cancellationEvent,
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+/**
+ * GET /api/appointments/events/cancellations
+ * Exposes list of cancellation events for Member 3's notification system.
+ */
+const listCancellationEvents = async (req, res, next) => {
+  try {
+    const limit = Math.min(100, Math.max(1, parseInt(req.query.limit, 10) || 20));
+    const cancelledAppointments = await Appointment.find({
+      status: 'cancelled',
+      cancellationEvent: { $ne: null },
+    })
+      .sort({ cancelledAt: -1 })
+      .limit(limit)
+      .lean();
+
+    const events = cancelledAppointments.map((a) => a.cancellationEvent).filter(Boolean);
+
+    res.status(200).json({
+      success: true,
+      count: events.length,
+      data: events,
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
 module.exports = {
   createAppointment,
   getAppointmentsByDoctor,
   getAppointmentsByPatient,
+  cancelAppointment,
+  getAppointmentById,
+  getCancellationEvent,
+  listCancellationEvents,
 };
+
