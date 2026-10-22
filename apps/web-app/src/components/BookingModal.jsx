@@ -6,10 +6,10 @@ import {
   Stethoscope,
   User,
   AlertCircle,
-  CheckCircle,
   X,
-  Timer,
-  Lock,
+  CreditCard,
+  FileText,
+  Info,
 } from 'lucide-react';
 
 const APPOINTMENT_API_URL =
@@ -25,12 +25,29 @@ export default function BookingModal({
   onConfirmed,
   onExpired,
 }) {
-  const [timeLeft, setTimeLeft] = useState(300);
+  const [timeLeft, setTimeLeft] = useState(600);
   const [submitting, setSubmitting] = useState(false);
   const [releasing, setReleasing] = useState(false);
   const [error, setError] = useState(null);
+  const [paymentNotice, setPaymentNotice] = useState(null);
 
-  // Initialize and run real-time countdown timer
+  // Editable patient details state (prefilled with logged-in user's name)
+  const [patientName, setPatientName] = useState(
+    hold?.patientName || patient?.name || ''
+  );
+  const [issueDescription, setIssueDescription] = useState(
+    hold?.issueDescription || ''
+  );
+  const [nameError, setNameError] = useState(null);
+
+  // Sync initial patient name if patient changes
+  useEffect(() => {
+    if (!patientName && patient?.name) {
+      setPatientName(patient.name);
+    }
+  }, [patient?.name]);
+
+  // Real-time 10-minute countdown timer
   useEffect(() => {
     if (!hold?.expiresAt) return;
 
@@ -67,40 +84,20 @@ export default function BookingModal({
   const minutes = Math.floor(timeLeft / 60);
   const seconds = timeLeft % 60;
   const formattedTime = `${String(minutes).padStart(2, '0')}:${String(seconds).padStart(2, '0')}`;
-  const progressPercent = Math.min(100, Math.max(0, (timeLeft / 300) * 100));
-
-  // Determine countdown styling based on urgency
-  const timerColor =
-    timeLeft <= 30
-      ? 'var(--danger-600, #dc2626)'
-      : timeLeft <= 60
-      ? 'var(--warning-600, #d97706)'
-      : 'var(--primary-700, #0369a1)';
-
-  const timerBg =
-    timeLeft <= 30
-      ? 'var(--danger-50, #fef2f2)'
-      : timeLeft <= 60
-      ? 'var(--warning-50, #fffbeb)'
-      : 'var(--primary-50, #f0f9ff)';
-
-  const timerBorder =
-    timeLeft <= 30
-      ? 'var(--danger-200, #fecaca)'
-      : timeLeft <= 60
-      ? 'var(--warning-200, #fde68a)'
-      : 'var(--primary-200, #bae6fd)';
 
   // Handle explicit release / cancel
   const handleRelease = async () => {
     try {
       setReleasing(true);
       if (hold.holdId) {
-        await fetch(`${APPOINTMENT_API_URL}/api/appointments/slots/hold/${hold.holdId}/release`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ patientId: patient?.id }),
-        });
+        await fetch(
+          `${APPOINTMENT_API_URL}/api/appointments/slots/hold/${hold.holdId}/release`,
+          {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ patientId: patient?.id }),
+          }
+        );
       }
     } catch (err) {
       console.warn('Failed to cleanly release hold:', err);
@@ -110,42 +107,69 @@ export default function BookingModal({
     }
   };
 
-  // Handle Confirm Booking
-  const handleConfirm = async (e) => {
+  // Handle "Proceed to Payment" action
+  const handleProceedToPayment = async (e) => {
     e.preventDefault();
+    setError(null);
+    setNameError(null);
+    setPaymentNotice(null);
+
+    // 1. Mandatory Patient Name validation (cannot be empty or whitespace only)
+    if (!patientName || !patientName.trim()) {
+      setNameError('Patient name is required and cannot be empty.');
+      return;
+    }
+
+    // 2. Expiration check
     if (isExpired) {
-      setError('Your 5-minute hold has expired. Please select a slot again.');
+      setError(
+        'Your 10-minute hold has expired. The slot has been released. Please select a slot again.'
+      );
       return;
     }
 
     setSubmitting(true);
-    setError(null);
 
     try {
-      const res = await fetch(`${APPOINTMENT_API_URL}/api/appointments`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          patientId: patient?.id,
-          doctorId: doctor?.doctorId || hold.doctorId,
-          hospitalId: hospital?._id || hold.hospitalId,
-          date: hold.date,
-          holdId: hold.holdId,
-        }),
-      });
+      // Validate patient details and hold status against the backend integration point
+      const res = await fetch(
+        `${APPOINTMENT_API_URL}/api/appointments/slots/hold/${hold.holdId}/checkout`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            patientId: patient?.id,
+            patientName: patientName.trim(),
+            issueDescription: issueDescription.trim(),
+            doctorId: doctor?.doctorId || hold.doctorId,
+            hospitalId: hospital?._id || hold.hospitalId,
+            date: hold.date,
+          }),
+        }
+      );
 
       const data = await res.json();
 
       if (!res.ok) {
-        throw new Error(data.message || 'Failed to complete appointment booking');
+        throw new Error(data.message || 'Failed to proceed to payment.');
       }
 
-      if (onConfirmed) {
-        onConfirmed(data.data);
+      // Check if payment gateway is configured (currently not configured)
+      if (!data.paymentGatewayConfigured) {
+        setPaymentNotice({
+          title: 'Payment Integration Pending',
+          message:
+            'Online payment gateway integration is currently under configuration. Your 10-minute slot reservation and patient details have been validated and saved. You can proceed with in-person payment at the clinic reception upon arrival.',
+        });
+      } else {
+        // Future payment gateway flow integration point
+        if (onConfirmed) {
+          onConfirmed(data.data);
+        }
       }
     } catch (err) {
       if (err instanceof TypeError) {
-        setError('Could not reach Appointment Service. Please try again.');
+        setError('Could not reach the Appointment Service. Please try again.');
       } else {
         setError(err.message);
       }
@@ -174,114 +198,105 @@ export default function BookingModal({
       <div
         className="modal-card"
         onClick={(e) => e.stopPropagation()}
-        style={{ maxWidth: '520px' }}
+        style={{ maxWidth: '540px' }}
       >
         {/* Modal Header */}
         <div className="modal-header">
-          <div style={{ display: 'flex', alignItems: 'center', gap: '0.625rem' }}>
-            <div
+          <div>
+            <h3 className="modal-title" style={{ fontSize: '1.1875rem' }}>
+              Confirm Appointment Booking
+            </h3>
+            <p
               style={{
-                width: '38px',
-                height: '38px',
-                borderRadius: '8px',
-                backgroundColor: 'var(--primary-100)',
-                color: 'var(--primary-700)',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
+                fontSize: '0.8125rem',
+                color: 'var(--slate-500)',
+                margin: '0.15rem 0 0 0',
               }}
             >
-              <Lock size={20} />
-            </div>
-            <div>
-              <h3 className="modal-title" style={{ fontSize: '1.1875rem' }}>
-                Confirm Appointment Booking
-              </h3>
-              <p style={{ fontSize: '0.8125rem', color: 'var(--slate-500)', margin: 0 }}>
-                Temporary 5-minute slot reservation
-              </p>
-            </div>
-          </div>
-          <button
-            type="button"
-            onClick={handleRelease}
-            disabled={submitting || releasing}
-            className="btn btn-secondary btn-sm"
-            style={{ padding: '0.25rem', border: 'none', background: 'transparent', cursor: 'pointer' }}
-            title="Cancel and release slot"
-          >
-            <X size={20} />
-          </button>
-        </div>
-
-        {/* Modal Body */}
-        <div className="modal-body" style={{ display: 'flex', flexDirection: 'column', gap: '1.25rem' }}>
-          {/* Live Countdown Timer Banner */}
-          <div
-            style={{
-              backgroundColor: timerBg,
-              border: `1.5px solid ${timerBorder}`,
-              borderRadius: 'var(--radius-lg)',
-              padding: '1rem 1.25rem',
-              display: 'flex',
-              flexDirection: 'column',
-              gap: '0.5rem',
-              transition: 'all 0.3s ease',
-            }}
-          >
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', color: timerColor, fontWeight: 700, fontSize: '0.875rem' }}>
-                <Timer size={18} />
-                <span>
-                  {isExpired ? 'Hold Expired' : 'Temporary Hold Active'}
-                </span>
-              </div>
-              <div
-                style={{
-                  fontSize: '1.375rem',
-                  fontWeight: 800,
-                  fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace',
-                  color: timerColor,
-                  letterSpacing: '0.05em',
-                }}
-              >
-                {formattedTime}
-              </div>
-            </div>
-
-            {/* Visual Progress Bar */}
-            <div
-              style={{
-                width: '100%',
-                height: '6px',
-                backgroundColor: 'rgba(0, 0, 0, 0.08)',
-                borderRadius: '999px',
-                overflow: 'hidden',
-              }}
-            >
-              <div
-                style={{
-                  width: `${progressPercent}%`,
-                  height: '100%',
-                  backgroundColor: timerColor,
-                  transition: 'width 1s linear',
-                  borderRadius: '999px',
-                }}
-              />
-            </div>
-
-            <p style={{ fontSize: '0.78125rem', color: 'var(--slate-600)', margin: 0 }}>
-              {isExpired
-                ? 'Your 5-minute hold has expired. The slot has been released for other patients.'
-                : 'This slot is held exclusively for you. Please confirm your booking before the timer runs out.'}
+              Temporary 10-minute slot reservation
             </p>
           </div>
 
+          {/* Top-Right Header Actions: Red Countdown Timer & Close Button */}
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.625rem' }}>
+            <div
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: '0.375rem',
+                color: 'var(--danger-600, #dc2626)',
+                backgroundColor: 'var(--danger-50, #fef2f2)',
+                border: '1px solid var(--danger-200, #fecaca)',
+                padding: '0.3rem 0.625rem',
+                borderRadius: 'var(--radius-md, 6px)',
+                fontWeight: 700,
+                fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace',
+                fontSize: '0.9375rem',
+                letterSpacing: '0.04em',
+              }}
+              title="Time remaining to complete booking"
+            >
+              <Clock size={15} style={{ color: 'var(--danger-600, #dc2626)' }} />
+              <span>{formattedTime}</span>
+            </div>
+
+            <button
+              type="button"
+              onClick={handleRelease}
+              disabled={submitting || releasing}
+              className="btn btn-secondary btn-sm"
+              style={{
+                padding: '0.25rem',
+                border: 'none',
+                background: 'transparent',
+                cursor: 'pointer',
+              }}
+              title="Cancel and release slot"
+            >
+              <X size={20} />
+            </button>
+          </div>
+        </div>
+
+        {/* Modal Body */}
+        <div
+          className="modal-body"
+          style={{ display: 'flex', flexDirection: 'column', gap: '1.25rem' }}
+        >
+          {/* Expiry Error Message */}
+          {isExpired && (
+            <div className="alert alert-error" style={{ margin: 0 }}>
+              <AlertCircle size={18} style={{ flexShrink: 0 }} />
+              <div>
+                Your 10-minute hold has expired. The slot has been released.
+                Please select a slot again.
+              </div>
+            </div>
+          )}
+
           {/* Error Message */}
-          {error && (
+          {error && !isExpired && (
             <div className="alert alert-error" style={{ margin: 0 }}>
               <AlertCircle size={18} style={{ flexShrink: 0 }} />
               <div>{error}</div>
+            </div>
+          )}
+
+          {/* Payment Gateway Notice (Integration Point) */}
+          {paymentNotice && (
+            <div
+              className="alert alert-info"
+              style={{
+                margin: 0,
+                display: 'flex',
+                alignItems: 'flex-start',
+                gap: '0.625rem',
+              }}
+            >
+              <Info size={18} style={{ flexShrink: 0, marginTop: '2px' }} />
+              <div>
+                <strong>{paymentNotice.title}:</strong> {paymentNotice.message}
+              </div>
             </div>
           )}
 
@@ -291,14 +306,20 @@ export default function BookingModal({
               backgroundColor: 'var(--slate-50)',
               border: '1px solid var(--slate-200)',
               borderRadius: 'var(--radius-lg)',
-              padding: '1.25rem',
+              padding: '1.125rem',
               display: 'flex',
               flexDirection: 'column',
               gap: '0.875rem',
             }}
           >
             {/* Doctor */}
-            <div style={{ display: 'flex', alignItems: 'flex-start', gap: '0.75rem' }}>
+            <div
+              style={{
+                display: 'flex',
+                alignItems: 'flex-start',
+                gap: '0.75rem',
+              }}
+            >
               <div
                 style={{
                   width: '32px',
@@ -315,20 +336,38 @@ export default function BookingModal({
                 <Stethoscope size={18} />
               </div>
               <div>
-                <div style={{ fontSize: '0.75rem', fontWeight: 600, color: 'var(--slate-500)', textTransform: 'uppercase' }}>
+                <div
+                  style={{
+                    fontSize: '0.75rem',
+                    fontWeight: 600,
+                    color: 'var(--slate-500)',
+                    textTransform: 'uppercase',
+                  }}
+                >
                   Doctor &amp; Specialization
                 </div>
                 <div style={{ fontWeight: 700, color: 'var(--slate-900)' }}>
                   {doctor?.name || 'Selected Doctor'}
                 </div>
-                <div style={{ fontSize: '0.8125rem', color: 'var(--primary-700)' }}>
+                <div
+                  style={{
+                    fontSize: '0.8125rem',
+                    color: 'var(--primary-700)',
+                  }}
+                >
                   {doctor?.specialization || 'General Medicine'}
                 </div>
               </div>
             </div>
 
             {/* Hospital */}
-            <div style={{ display: 'flex', alignItems: 'flex-start', gap: '0.75rem' }}>
+            <div
+              style={{
+                display: 'flex',
+                alignItems: 'flex-start',
+                gap: '0.75rem',
+              }}
+            >
               <div
                 style={{
                   width: '32px',
@@ -345,14 +384,26 @@ export default function BookingModal({
                 <Building2 size={18} />
               </div>
               <div>
-                <div style={{ fontSize: '0.75rem', fontWeight: 600, color: 'var(--slate-500)', textTransform: 'uppercase' }}>
+                <div
+                  style={{
+                    fontSize: '0.75rem',
+                    fontWeight: 600,
+                    color: 'var(--slate-500)',
+                    textTransform: 'uppercase',
+                  }}
+                >
                   Hospital Location
                 </div>
                 <div style={{ fontWeight: 700, color: 'var(--slate-900)' }}>
                   {hospital?.name || 'Selected Hospital'}
                 </div>
                 {hospital?.address && (
-                  <div style={{ fontSize: '0.8125rem', color: 'var(--slate-500)' }}>
+                  <div
+                    style={{
+                      fontSize: '0.8125rem',
+                      color: 'var(--slate-500)',
+                    }}
+                  >
                     {hospital.address}
                   </div>
                 )}
@@ -360,7 +411,13 @@ export default function BookingModal({
             </div>
 
             {/* Date & Time */}
-            <div style={{ display: 'flex', alignItems: 'flex-start', gap: '0.75rem' }}>
+            <div
+              style={{
+                display: 'flex',
+                alignItems: 'flex-start',
+                gap: '0.75rem',
+              }}
+            >
               <div
                 style={{
                   width: '32px',
@@ -377,37 +434,149 @@ export default function BookingModal({
                 <Calendar size={18} />
               </div>
               <div>
-                <div style={{ fontSize: '0.75rem', fontWeight: 600, color: 'var(--slate-500)', textTransform: 'uppercase' }}>
+                <div
+                  style={{
+                    fontSize: '0.75rem',
+                    fontWeight: 600,
+                    color: 'var(--slate-500)',
+                    textTransform: 'uppercase',
+                  }}
+                >
                   Reserved Date &amp; Slot
                 </div>
                 <div style={{ fontWeight: 700, color: 'var(--slate-900)' }}>
                   {formattedDate}
                 </div>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '0.375rem', fontSize: '0.875rem', color: 'var(--success-700)', fontWeight: 600 }}>
+                <div
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: '0.375rem',
+                    fontSize: '0.875rem',
+                    color: 'var(--success-700)',
+                    fontWeight: 600,
+                  }}
+                >
                   <Clock size={14} />
                   <span>{formattedSlotTime}</span>
                 </div>
               </div>
             </div>
+          </div>
 
-            {/* Patient Info */}
-            <div
+          {/* Patient Details Form Section */}
+          <div
+            style={{
+              backgroundColor: '#ffffff',
+              border: '1px solid var(--slate-200)',
+              borderRadius: 'var(--radius-lg)',
+              padding: '1.125rem',
+              display: 'flex',
+              flexDirection: 'column',
+              gap: '1rem',
+            }}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+              <User size={18} style={{ color: 'var(--primary-600)' }} />
+              <h4
+                style={{
+                  fontSize: '0.9375rem',
+                  fontWeight: 700,
+                  color: 'var(--slate-900)',
+                  margin: 0,
+                }}
+              >
+                Patient Details
+              </h4>
+            </div>
+
+            <p
               style={{
-                borderTop: '1px solid var(--slate-200)',
-                paddingTop: '0.75rem',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'space-between',
                 fontSize: '0.8125rem',
+                color: 'var(--slate-500)',
+                margin: 0,
+                lineHeight: 1.4,
               }}
             >
-              <div style={{ display: 'flex', alignItems: 'center', gap: '0.375rem', color: 'var(--slate-600)' }}>
-                <User size={15} />
-                <span>Patient: <strong>{patient?.name}</strong></span>
-              </div>
+              Booking account: <strong>{patient?.name}</strong> (
               <span className="code-chip" style={{ fontSize: '0.75rem' }}>
                 {patient?.id?.slice(-8) || 'ID'}
               </span>
+              ). You can book for yourself or enter another person's name below.
+            </p>
+
+            {/* Editable Patient Full Name (Mandatory) */}
+            <div className="form-group" style={{ marginBottom: 0 }}>
+              <label
+                className="form-label"
+                htmlFor="patient-full-name"
+                style={{ fontSize: '0.8125rem' }}
+              >
+                Patient Full Name{' '}
+                <span style={{ color: 'var(--danger-500)' }}>*</span>
+              </label>
+              <input
+                id="patient-full-name"
+                type="text"
+                className="form-input"
+                value={patientName}
+                onChange={(e) => {
+                  setPatientName(e.target.value);
+                  if (nameError) setNameError(null);
+                }}
+                placeholder="Enter patient full name"
+                required
+                disabled={submitting || isExpired}
+              />
+              {nameError && (
+                <span
+                  style={{
+                    fontSize: '0.75rem',
+                    color: 'var(--danger-600)',
+                    marginTop: '0.25rem',
+                    display: 'block',
+                    fontWeight: 600,
+                  }}
+                >
+                  {nameError}
+                </span>
+              )}
+            </div>
+
+            {/* Optional Issue Description */}
+            <div className="form-group" style={{ marginBottom: 0 }}>
+              <label
+                className="form-label"
+                htmlFor="patient-issue-description"
+                style={{
+                  fontSize: '0.8125rem',
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '0.375rem',
+                }}
+              >
+                <FileText size={14} style={{ color: 'var(--slate-400)' }} />
+                <span>Issue Description</span>
+                <span
+                  style={{
+                    color: 'var(--slate-400)',
+                    fontWeight: 400,
+                    fontSize: '0.75rem',
+                  }}
+                >
+                  (Optional)
+                </span>
+              </label>
+              <textarea
+                id="patient-issue-description"
+                className="form-input"
+                rows={3}
+                value={issueDescription}
+                onChange={(e) => setIssueDescription(e.target.value)}
+                placeholder="Briefly describe any symptoms, medical concerns, or notes for the doctor..."
+                disabled={submitting || isExpired}
+                style={{ resize: 'vertical', fontSize: '0.875rem' }}
+              />
             </div>
           </div>
         </div>
@@ -436,11 +605,20 @@ export default function BookingModal({
               <button
                 type="button"
                 className="btn btn-primary"
-                onClick={handleConfirm}
+                onClick={handleProceedToPayment}
                 disabled={submitting || releasing || isExpired}
-                style={{ minWidth: '150px' }}
+                style={{
+                  minWidth: '180px',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  gap: '0.375rem',
+                }}
               >
-                {submitting ? 'Confirming...' : 'Confirm Booking'}
+                <CreditCard size={16} />
+                <span>
+                  {submitting ? 'Validating...' : 'Proceed to Payment'}
+                </span>
               </button>
             </>
           )}

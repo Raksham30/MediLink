@@ -20,13 +20,30 @@ const SlotHold = require('../models/SlotHold');
  */
 const createAppointment = async (req, res, next) => {
   try {
-    const { patientId, doctorId, hospitalId, date, holdId } = req.body;
+    const {
+      patientId,
+      doctorId,
+      hospitalId,
+      date,
+      holdId,
+      patientName,
+      issueDescription,
+    } = req.body;
 
     if (!patientId || !doctorId || !hospitalId || !date) {
       return res.status(400).json({
         success: false,
         message: 'patientId, doctorId, hospitalId, and date are all required',
         code: 400,
+      });
+    }
+
+    // Validate patient name if provided (cannot be empty or whitespace only)
+    if (typeof patientName === 'string' && !patientName.trim()) {
+      return res.status(400).json({
+        success: false,
+        code: 400,
+        message: 'Patient name is required and cannot be empty or whitespace.',
       });
     }
 
@@ -49,8 +66,9 @@ const createAppointment = async (req, res, next) => {
     }
 
     // ── Hold Validation ──────────────────────────────────────────
+    let hold = null;
     if (holdId) {
-      const hold = await SlotHold.findById(holdId);
+      hold = await SlotHold.findById(holdId);
 
       if (!hold) {
         return res.status(400).json({
@@ -68,9 +86,8 @@ const createAppointment = async (req, res, next) => {
         });
       }
 
-      // Check if hold has expired
+      // Check if hold has expired (10-minute hold window)
       if (hold.status !== 'held' || hold.expiresAt.getTime() <= now.getTime()) {
-        // Mark hold as expired if not already done
         if (hold.status === 'held') {
           hold.status = 'expired';
           await hold.save();
@@ -79,7 +96,7 @@ const createAppointment = async (req, res, next) => {
         return res.status(410).json({
           success: false,
           code: 410,
-          message: 'Your 5-minute slot hold has expired. The slot has been released. Please select a slot again to book.',
+          message: 'Your 10-minute slot hold has expired. The slot has been released. Please select a slot again to book.',
         });
       }
 
@@ -127,15 +144,29 @@ const createAppointment = async (req, res, next) => {
       });
     }
 
+    // Determine final patient name: entered name, or hold's name, or default to patientId
+    const resolvedPatientName =
+      (patientName && patientName.trim()) ||
+      (hold && hold.patientName && hold.patientName.trim()) ||
+      patientId;
+
+    const resolvedIssueDescription =
+      (typeof issueDescription === 'string' && issueDescription.trim()) ||
+      (hold && hold.issueDescription && hold.issueDescription.trim()) ||
+      '';
+
     // ── Create Confirmed Appointment ─────────────────────────────
     let appointment;
     try {
       appointment = await Appointment.create({
         patientId,
+        patientName: resolvedPatientName,
+        issueDescription: resolvedIssueDescription,
         doctorId,
         hospitalId,
         date: parsedDate,
         status: 'scheduled',
+        paymentStatus: 'pending', // Separate payment status: unpaid/pending until payment gateway verifies
       });
     } catch (insertError) {
       // Code 11000 = duplicate key on partial unique index { doctorId: 1, date: 1 }
@@ -152,7 +183,11 @@ const createAppointment = async (req, res, next) => {
     // If booking was backed by a hold, transition hold to 'confirmed'
     if (holdId) {
       await SlotHold.findByIdAndUpdate(holdId, {
-        $set: { status: 'confirmed' },
+        $set: {
+          status: 'confirmed',
+          patientName: resolvedPatientName,
+          issueDescription: resolvedIssueDescription,
+        },
       });
     }
 

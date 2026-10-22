@@ -396,6 +396,7 @@ export default function PatientDashboard() {
                   <tr>
                     <th>Date &amp; Time</th>
                     <th>Doctor</th>
+                    <th>Patient</th>
                     <th>Status</th>
                   </tr>
                 </thead>
@@ -410,6 +411,16 @@ export default function PatientDashboard() {
                       </td>
                       <td>
                         <span className="code-chip">{appt.doctorId}</span>
+                      </td>
+                      <td>
+                        <div style={{ fontWeight: 600, color: 'var(--slate-800)' }}>
+                          {appt.patientName || user?.name}
+                        </div>
+                        {appt.issueDescription && (
+                          <div style={{ fontSize: '0.75rem', color: 'var(--slate-500)', fontStyle: 'italic', marginTop: '0.1rem' }}>
+                            {appt.issueDescription}
+                          </div>
+                        )}
                       </td>
                       <td>
                         <span className={`badge status-${appt.status?.toLowerCase()}`}>
@@ -630,7 +641,7 @@ export default function PatientDashboard() {
                   }}
                 >
                   <Timer size={16} />
-                  <span>5-Minute Exclusive Hold on Selection</span>
+                  <span>10-Minute Exclusive Hold on Selection</span>
                 </div>
               </div>
 
@@ -761,7 +772,7 @@ export default function PatientDashboard() {
                     </span>
                     <span style={{ display: 'flex', alignItems: 'center', gap: '0.375rem' }}>
                       <span style={{ width: '10px', height: '10px', borderRadius: '50%', backgroundColor: 'var(--warning-500, #f59e0b)' }}></span>
-                      On Hold (5m)
+                      On Hold (10m)
                     </span>
                     <span style={{ display: 'flex', alignItems: 'center', gap: '0.375rem' }}>
                       <span style={{ width: '10px', height: '10px', borderRadius: '50%', backgroundColor: 'var(--slate-400, #94a3b8)' }}></span>

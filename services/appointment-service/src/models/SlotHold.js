@@ -17,6 +17,21 @@ const slotHoldSchema = new mongoose.Schema(
       required: [true, 'Patient ID is required'],
       trim: true,
     },
+    patientName: {
+      type: String,
+      trim: true,
+      default: '',
+    },
+    issueDescription: {
+      type: String,
+      trim: true,
+      default: '',
+    },
+    paymentStatus: {
+      type: String,
+      enum: ['unpaid', 'pending', 'paid', 'refunded'],
+      default: 'pending',
+    },
     date: {
       type: Date,
       required: [true, 'Slot date/time is required'],

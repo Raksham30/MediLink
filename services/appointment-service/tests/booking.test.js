@@ -98,7 +98,7 @@ describe('Patient Appointment Booking Module', () => {
     assert.equal(targetSlot.status, 'available');
   });
 
-  test('2. 5-Minute Temporary Hold: Patient Alice places a hold on an available slot', async () => {
+  test('2. 10-Minute Temporary Hold: Patient Alice places a hold on an available slot', async () => {
     const res = await fetch(`${baseUrl}/api/appointments/slots/hold`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -116,12 +116,12 @@ describe('Patient Appointment Booking Module', () => {
     assert.ok(data.data.holdId);
     assert.equal(data.data.patientId, PATIENT_ALICE);
     assert.equal(data.data.doctorId, TEST_DOCTOR_ID);
-    assert.equal(data.data.expiresInSeconds, 300);
+    assert.equal(data.data.expiresInSeconds, 600, 'Hold must last 10 minutes (600 seconds)');
 
     const expiresAt = new Date(data.data.expiresAt).getTime();
     const now = Date.now();
     assert.ok(expiresAt > now);
-    assert.ok(expiresAt <= now + 301 * 1000);
+    assert.ok(expiresAt <= now + 601 * 1000);
   });
 
   test('3. Conflict Prevention: Patient Bob is prevented from holding or booking Alice held slot', async () => {
@@ -199,7 +199,7 @@ describe('Patient Appointment Booking Module', () => {
     assert.equal(bobHoldData.data.patientId, PATIENT_BOB);
   });
 
-  test('5. Confirmed Booking: Bob completes booking within 5 minutes using holdId', async () => {
+  test('5. Confirmed Booking: Bob completes booking using holdId with custom patient details', async () => {
     const hold = await SlotHold.findOne({
       doctorId: TEST_DOCTOR_ID,
       patientId: PATIENT_BOB,
@@ -213,6 +213,8 @@ describe('Patient Appointment Booking Module', () => {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         patientId: PATIENT_BOB,
+        patientName: 'Grandma Smith',
+        issueDescription: 'Mild hypertension checkup',
         doctorId: TEST_DOCTOR_ID,
         hospitalId: TEST_HOSPITAL_ID,
         date: TEST_SLOT_DATETIME,
@@ -224,13 +226,18 @@ describe('Patient Appointment Booking Module', () => {
     assert.equal(bookRes.status, 201, 'Should create appointment with 201 Created');
     assert.equal(bookData.success, true);
     assert.equal(bookData.message, 'Appointment booked successfully');
-    assert.equal(bookData.data.patientId, PATIENT_BOB);
+    assert.equal(bookData.data.patientId, PATIENT_BOB, 'Booking account ID must match logged-in user');
+    assert.equal(bookData.data.patientName, 'Grandma Smith', 'Patient name must be persisted');
+    assert.equal(bookData.data.issueDescription, 'Mild hypertension checkup');
     assert.equal(bookData.data.doctorId, TEST_DOCTOR_ID);
     assert.equal(bookData.data.status, 'scheduled');
+    assert.equal(bookData.data.paymentStatus, 'pending', 'Payment status must remain pending and separate from status');
 
-    // Verify hold transitioned to 'confirmed'
+    // Verify hold transitioned to 'confirmed' and saved patient details
     const updatedHold = await SlotHold.findById(hold._id);
     assert.equal(updatedHold.status, 'confirmed');
+    assert.equal(updatedHold.patientName, 'Grandma Smith');
+    assert.equal(updatedHold.issueDescription, 'Mild hypertension checkup');
   });
 
   test('6. Occupied Slot Protection: prevents booking or holding already booked slot', async () => {
@@ -368,5 +375,123 @@ describe('Patient Appointment Booking Module', () => {
       status: 'held',
     });
     assert.equal(holds.length, 1, 'Only exactly one active hold may exist for the slot');
+  });
+
+  test('9. Patient Name Validation: rejects empty or whitespace-only patient names', async () => {
+    // Attempt appointment creation with whitespace-only patient name
+    const bookRes = await fetch(`${baseUrl}/api/appointments`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        patientId: PATIENT_ALICE,
+        patientName: '    ',
+        doctorId: TEST_DOCTOR_ID,
+        hospitalId: TEST_HOSPITAL_ID,
+        date: TEST_SLOT_DATETIME_2,
+      }),
+    });
+    const bookData = await bookRes.json();
+    assert.equal(bookRes.status, 400, 'Should reject empty or whitespace-only patient name with 400');
+    assert.match(bookData.message, /patient name is required/i);
+  });
+
+  test('10. Payment Checkout Integration Point: verifies hold and saves patient details without falsely reporting payment success', async () => {
+    const CHECKOUT_SLOT = `${TEST_DATE_STR}T15:00:00.000Z`;
+
+    // 1. Create a 10-minute hold for Alice
+    const holdRes = await fetch(`${baseUrl}/api/appointments/slots/hold`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        patientId: PATIENT_ALICE,
+        doctorId: TEST_DOCTOR_ID,
+        hospitalId: TEST_HOSPITAL_ID,
+        date: CHECKOUT_SLOT,
+      }),
+    });
+    const holdData = await holdRes.json();
+    assert.equal(holdRes.status, 200);
+    const holdId = holdData.data.holdId;
+
+    // 2. Reject checkout if patientName is empty
+    const emptyNameRes = await fetch(
+      `${baseUrl}/api/appointments/slots/hold/${holdId}/checkout`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          patientId: PATIENT_ALICE,
+          patientName: '   ',
+        }),
+      }
+    );
+    assert.equal(emptyNameRes.status, 400);
+
+    // 3. Call checkout integration point with valid custom patient details
+    const checkoutRes = await fetch(
+      `${baseUrl}/api/appointments/slots/hold/${holdId}/checkout`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          patientId: PATIENT_ALICE,
+          patientName: 'Little Timmy (Child)',
+          issueDescription: 'Seasonal allergies and runny nose',
+        }),
+      }
+    );
+    const checkoutData = await checkoutRes.json();
+
+    assert.equal(checkoutRes.status, 200);
+    assert.equal(checkoutData.success, true);
+    assert.equal(checkoutData.paymentGatewayConfigured, false, 'Must indicate gateway is not yet configured');
+    assert.equal(checkoutData.code, 'PAYMENT_GATEWAY_NOT_CONFIGURED');
+    assert.equal(checkoutData.data.patientId, PATIENT_ALICE, 'Booking account ID preserved');
+    assert.equal(checkoutData.data.patientName, 'Little Timmy (Child)', 'Custom patient name saved');
+    assert.equal(checkoutData.data.issueDescription, 'Seasonal allergies and runny nose');
+    assert.equal(checkoutData.data.paymentStatus, 'pending');
+
+    // 4. Verify no false appointment was confirmed in Appointment collection
+    const unconfirmedAppt = await Appointment.findOne({
+      doctorId: TEST_DOCTOR_ID,
+      date: new Date(CHECKOUT_SLOT),
+    });
+    assert.equal(unconfirmedAppt, null, 'No appointment should be confirmed before payment completes');
+  });
+
+  test('11. Checkout Hold Expiry: checkout endpoint rejects expired holds', async () => {
+    const EXPIRED_CHECKOUT_SLOT = `${TEST_DATE_STR}T16:00:00.000Z`;
+
+    const holdRes = await fetch(`${baseUrl}/api/appointments/slots/hold`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        patientId: PATIENT_ALICE,
+        doctorId: TEST_DOCTOR_ID,
+        hospitalId: TEST_HOSPITAL_ID,
+        date: EXPIRED_CHECKOUT_SLOT,
+      }),
+    });
+    const holdData = await holdRes.json();
+    assert.equal(holdRes.status, 200);
+    const holdId = holdData.data.holdId;
+
+    // Simulate hold expiration
+    await SlotHold.findByIdAndUpdate(holdId, {
+      $set: { expiresAt: new Date(Date.now() - 5000) },
+    });
+
+    const expiredCheckoutRes = await fetch(
+      `${baseUrl}/api/appointments/slots/hold/${holdId}/checkout`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          patientId: PATIENT_ALICE,
+          patientName: 'Expired Patient',
+        }),
+      }
+    );
+    assert.equal(expiredCheckoutRes.status, 410, 'Must return 410 Gone for expired checkout');
   });
 });

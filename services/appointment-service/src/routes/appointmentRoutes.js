@@ -7,6 +7,7 @@ const {
 const {
   getAvailableSlots,
   holdSlot,
+  checkoutHold,
   releaseHold,
 } = require('../controllers/slotController');
 
@@ -16,6 +17,7 @@ const router = express.Router();
 // Sub-routes must be registered before generic parameterized routes
 router.get('/slots', getAvailableSlots);
 router.post('/slots/hold', holdSlot);
+router.post('/slots/hold/:holdId/checkout', checkoutHold);
 router.post('/slots/hold/:holdId/release', releaseHold);
 router.delete('/slots/hold/:holdId', releaseHold);
 

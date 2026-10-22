@@ -190,7 +190,14 @@ const getAvailableSlots = async (req, res, next) => {
  */
 const holdSlot = async (req, res, next) => {
   try {
-    const { patientId, doctorId, hospitalId, date } = req.body;
+    const {
+      patientId,
+      doctorId,
+      hospitalId,
+      date,
+      patientName,
+      issueDescription,
+    } = req.body;
 
     if (!patientId || !doctorId || !hospitalId || !date) {
       return res.status(400).json({
@@ -256,9 +263,23 @@ const holdSlot = async (req, res, next) => {
       });
     }
 
-    // 3. 5-minute hold expiry
-    const HOLD_DURATION_MS = 5 * 60 * 1000;
+    // 3. 10-minute hold expiry
+    const HOLD_DURATION_MS = 10 * 60 * 1000;
     const expiresAt = new Date(now.getTime() + HOLD_DURATION_MS);
+
+    const updateFields = {
+      patientId,
+      hospitalId,
+      expiresAt,
+      status: 'held',
+    };
+
+    if (patientName && patientName.trim()) {
+      updateFields.patientName = patientName.trim();
+    }
+    if (typeof issueDescription === 'string') {
+      updateFields.issueDescription = issueDescription.trim();
+    }
 
     // 4. Atomically upsert or refresh the hold for this patient
     try {
@@ -273,12 +294,7 @@ const holdSlot = async (req, res, next) => {
           ],
         },
         {
-          $set: {
-            patientId,
-            hospitalId,
-            expiresAt,
-            status: 'held',
-          },
+          $set: updateFields,
           $setOnInsert: {
             doctorId,
             date: parsedDate,
@@ -293,15 +309,17 @@ const holdSlot = async (req, res, next) => {
 
       return res.status(200).json({
         success: true,
-        message: 'Slot held successfully for 5 minutes',
+        message: 'Slot held successfully for 10 minutes',
         data: {
           holdId: hold._id,
           doctorId: hold.doctorId,
           hospitalId: hold.hospitalId,
           patientId: hold.patientId,
+          patientName: hold.patientName || '',
+          issueDescription: hold.issueDescription || '',
           date: hold.date,
           expiresAt: hold.expiresAt,
-          expiresInSeconds: 300,
+          expiresInSeconds: 600,
         },
       });
     } catch (upsertError) {
@@ -315,6 +333,116 @@ const holdSlot = async (req, res, next) => {
       }
       throw upsertError;
     }
+  } catch (error) {
+    next(error);
+  }
+};
+
+/**
+ * POST /api/appointments/slots/hold/:holdId/checkout
+ * Validates patient details and active 10-minute hold before payment initiation.
+ * Integrates cleanly with future payment gateways without falsely reporting
+ * payment success or confirming un-paid appointments.
+ *
+ * Body: { patientId, patientName, issueDescription? }
+ */
+const checkoutHold = async (req, res, next) => {
+  try {
+    const { holdId } = req.params;
+    const { patientId, patientName, issueDescription } = req.body;
+
+    if (!patientId) {
+      return res.status(400).json({
+        success: false,
+        code: 400,
+        message: 'patientId is required',
+      });
+    }
+
+    // Patient name is mandatory and cannot be empty or whitespace-only
+    if (!patientName || !patientName.trim()) {
+      return res.status(400).json({
+        success: false,
+        code: 400,
+        message: 'Patient name is required and cannot be empty or whitespace.',
+      });
+    }
+
+    const hold = await SlotHold.findById(holdId);
+
+    if (!hold) {
+      return res.status(404).json({
+        success: false,
+        code: 404,
+        message: 'Slot hold record not found. Please select an available slot first.',
+      });
+    }
+
+    if (hold.patientId !== patientId) {
+      return res.status(403).json({
+        success: false,
+        code: 403,
+        message: 'This slot hold does not belong to your account.',
+      });
+    }
+
+    const now = new Date();
+    if (hold.status !== 'held' || hold.expiresAt.getTime() <= now.getTime()) {
+      if (hold.status === 'held') {
+        hold.status = 'expired';
+        await hold.save();
+      }
+      return res.status(410).json({
+        success: false,
+        code: 410,
+        message: 'Your 10-minute slot hold has expired. The slot has been released. Please select a slot again.',
+      });
+    }
+
+    // Verify slot is not already booked by an active appointment
+    const existingAppointment = await Appointment.findOne({
+      doctorId: hold.doctorId,
+      date: hold.date,
+      status: { $ne: 'cancelled' },
+    });
+
+    if (existingAppointment) {
+      return res.status(409).json({
+        success: false,
+        code: 409,
+        message: 'This appointment slot has already been booked and is unavailable.',
+      });
+    }
+
+    // Persist patient details on the hold record
+    hold.patientName = patientName.trim();
+    if (typeof issueDescription === 'string') {
+      hold.issueDescription = issueDescription.trim();
+    }
+    await hold.save();
+
+    // Check payment gateway status (currently not configured)
+    const isGatewayConfigured = process.env.PAYMENT_GATEWAY_CONFIGURED === 'true';
+
+    return res.status(200).json({
+      success: true,
+      paymentGatewayConfigured: isGatewayConfigured,
+      code: isGatewayConfigured ? 'PAYMENT_GATEWAY_READY' : 'PAYMENT_GATEWAY_NOT_CONFIGURED',
+      message: isGatewayConfigured
+        ? 'Payment gateway ready.'
+        : 'Payment gateway integration is not yet configured. Your slot hold and patient details have been validated and saved.',
+      data: {
+        holdId: hold._id,
+        doctorId: hold.doctorId,
+        hospitalId: hold.hospitalId,
+        patientId: hold.patientId,
+        patientName: hold.patientName,
+        issueDescription: hold.issueDescription,
+        date: hold.date,
+        expiresAt: hold.expiresAt,
+        paymentStatus: 'pending',
+      },
+    });
   } catch (error) {
     next(error);
   }
@@ -372,6 +500,7 @@ const releaseHold = async (req, res, next) => {
 module.exports = {
   getAvailableSlots,
   holdSlot,
+  checkoutHold,
   releaseHold,
   generateDaySlots,
 };

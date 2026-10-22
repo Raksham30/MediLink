@@ -7,6 +7,16 @@ const appointmentSchema = new mongoose.Schema(
       required: [true, 'Patient ID is required'],
       trim: true,
     },
+    patientName: {
+      type: String,
+      trim: true,
+      default: '',
+    },
+    issueDescription: {
+      type: String,
+      trim: true,
+      default: '',
+    },
     doctorId: {
       type: String,
       required: [true, 'Doctor ID is required'],
@@ -28,6 +38,14 @@ const appointmentSchema = new mongoose.Schema(
         message: 'Status must be scheduled, completed, or cancelled',
       },
       default: 'scheduled',
+    },
+    paymentStatus: {
+      type: String,
+      enum: {
+        values: ['unpaid', 'pending', 'paid', 'refunded'],
+        message: 'Payment status must be unpaid, pending, paid, or refunded',
+      },
+      default: 'pending',
     },
   },
   {
