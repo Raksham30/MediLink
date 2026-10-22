@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { useNavigate } from 'react-router-dom';
 import {
   Calendar,
   Clock,
@@ -30,6 +31,7 @@ export default function BookingModal({
   const [releasing, setReleasing] = useState(false);
   const [error, setError] = useState(null);
   const [paymentNotice, setPaymentNotice] = useState(null);
+  const navigate = useNavigate();
 
   // Editable patient details state (prefilled with logged-in user's name)
   const [patientName, setPatientName] = useState(
@@ -154,19 +156,41 @@ export default function BookingModal({
         throw new Error(data.message || 'Failed to proceed to payment.');
       }
 
-      // Check if payment gateway is configured (currently not configured)
-      if (!data.paymentGatewayConfigured) {
-        setPaymentNotice({
-          title: 'Payment Integration Pending',
-          message:
-            'Online payment gateway integration is currently under configuration. Your 10-minute slot reservation and patient details have been validated and saved. You can proceed with in-person payment at the clinic reception upon arrival.',
-        });
-      } else {
-        // Future payment gateway flow integration point
-        if (onConfirmed) {
-          onConfirmed(data.data);
-        }
+      // Prepare full checkout data and navigate to the checkout page
+      const checkoutData = {
+        hold: {
+          ...data.data,
+          holdId: data.data.holdId || hold.holdId,
+        },
+        doctor: {
+          doctorId: doctor?.doctorId || hold.doctorId,
+          name: doctor?.name || 'Selected Doctor',
+          specialization: doctor?.specialization || 'General Medicine',
+        },
+        hospital: {
+          _id: hospital?._id || hold.hospitalId,
+          name: hospital?.name || 'Selected Hospital',
+          address: hospital?.address || '',
+        },
+        patient: {
+          id: patient?.id,
+          name: patient?.name,
+          email: patient?.email,
+        },
+        patientName: patientName.trim(),
+        issueDescription: issueDescription.trim(),
+        expiresAt: data.data.expiresAt || hold.expiresAt,
+        paymentGatewayConfigured: Boolean(data.paymentGatewayConfigured),
+      };
+
+      try {
+        sessionStorage.setItem('medilink_checkout_data', JSON.stringify(checkoutData));
+      } catch (storageErr) {
+        console.warn('Could not store checkout session in sessionStorage:', storageErr);
       }
+
+      if (onClose) onClose();
+      navigate('/checkout', { state: checkoutData });
     } catch (err) {
       if (err instanceof TypeError) {
         setError('Could not reach the Appointment Service. Please try again.');

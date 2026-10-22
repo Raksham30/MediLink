@@ -12,7 +12,7 @@ app.use(helmet());
 // ── CORS ────────────────────────────────────────────────────
 app.use(
   cors({
-    origin: process.env.FRONTEND_ORIGIN || 'http://localhost:5173',
+    origin: ['http://localhost:5173', 'http://localhost:3000', process.env.FRONTEND_ORIGIN].filter(Boolean),
     credentials: true,
   })
 );

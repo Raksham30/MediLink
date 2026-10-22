@@ -494,4 +494,80 @@ describe('Patient Appointment Booking Module', () => {
     );
     assert.equal(expiredCheckoutRes.status, 410, 'Must return 410 Gone for expired checkout');
   });
+
+  test('12. Complete Free Booking from Checkout: saves appointment through existing backend, preserves patient details, and prevents double-booking', async () => {
+    const FREE_BOOKING_SLOT = `${TEST_DATE_STR}T14:30:00.000Z`;
+
+    // 1. Place hold
+    const holdRes = await fetch(`${baseUrl}/api/appointments/slots/hold`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        patientId: PATIENT_ALICE,
+        doctorId: TEST_DOCTOR_ID,
+        hospitalId: TEST_HOSPITAL_ID,
+        date: FREE_BOOKING_SLOT,
+      }),
+    });
+    const holdData = await holdRes.json();
+    assert.equal(holdRes.status, 200);
+    const holdId = holdData.data.holdId;
+
+    // 2. Checkout hold
+    const checkoutRes = await fetch(
+      `${baseUrl}/api/appointments/slots/hold/${holdId}/checkout`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          patientId: PATIENT_ALICE,
+          patientName: 'Jane Doe (Sister)',
+          issueDescription: 'Routine wellness consultation',
+        }),
+      }
+    );
+    const checkoutData = await checkoutRes.json();
+    assert.equal(checkoutRes.status, 200);
+    assert.equal(checkoutData.paymentGatewayConfigured, false);
+
+    // 3. Confirm Free Booking via existing backend
+    const confirmRes = await fetch(`${baseUrl}/api/appointments`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        patientId: PATIENT_ALICE,
+        doctorId: TEST_DOCTOR_ID,
+        hospitalId: TEST_HOSPITAL_ID,
+        date: FREE_BOOKING_SLOT,
+        holdId: holdId,
+        patientName: 'Jane Doe (Sister)',
+        issueDescription: 'Routine wellness consultation',
+      }),
+    });
+    const confirmData = await confirmRes.json();
+    assert.equal(confirmRes.status, 201, 'Appointment must be created with 201');
+    assert.equal(confirmData.success, true);
+    assert.equal(confirmData.data.patientName, 'Jane Doe (Sister)', 'Patient details must be preserved');
+    assert.equal(confirmData.data.issueDescription, 'Routine wellness consultation');
+    assert.equal(confirmData.data.status, 'scheduled');
+    assert.equal(confirmData.data.paymentStatus, 'pending');
+
+    // 4. Verify hold transitioned to confirmed
+    const updatedHold = await SlotHold.findById(holdId);
+    assert.equal(updatedHold.status, 'confirmed');
+
+    // 5. Prevent double booking of the same slot
+    const doubleBookRes = await fetch(`${baseUrl}/api/appointments`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        patientId: PATIENT_BOB,
+        doctorId: TEST_DOCTOR_ID,
+        hospitalId: TEST_HOSPITAL_ID,
+        date: FREE_BOOKING_SLOT,
+      }),
+    });
+    assert.equal(doubleBookRes.status, 409, 'Double booking must return 409 Conflict');
+  });
 });
+

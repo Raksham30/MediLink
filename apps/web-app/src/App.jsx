@@ -8,6 +8,7 @@ import AdminDashboard from './pages/AdminDashboard';
 import HospitalDetail from './pages/HospitalDetail';
 import DoctorDashboard from './pages/DoctorDashboard';
 import PatientDashboard from './pages/PatientDashboard';
+import CheckoutPage from './pages/CheckoutPage';
 
 function RootRedirect() {
   const { user, loading } = useAuth();
@@ -79,6 +80,22 @@ export default function App() {
             element={
               <ProtectedRoute allowedRoles={['patient']}>
                 <PatientDashboard />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/checkout"
+            element={
+              <ProtectedRoute allowedRoles={['patient']}>
+                <CheckoutPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/patient/checkout"
+            element={
+              <ProtectedRoute allowedRoles={['patient']}>
+                <CheckoutPage />
               </ProtectedRoute>
             }
           />

@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { useLocation } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import Navbar from '../components/Navbar';
 import BookingModal from '../components/BookingModal';
@@ -14,7 +15,6 @@ import {
   CheckCircle,
   AlertCircle,
   Lock,
-  Timer,
   RefreshCw,
 } from 'lucide-react';
 
@@ -38,6 +38,16 @@ const getTodayDateString = () => {
 
 export default function PatientDashboard() {
   const { user } = useAuth();
+  const location = useLocation();
+
+  // Pick up success notification if returning from checkout
+  useEffect(() => {
+    if (location.state?.bookingSuccess) {
+      setBookingSuccess(location.state.bookingSuccess);
+      if (user?.id) fetchAppointments();
+      window.history.replaceState({}, document.title);
+    }
+  }, [location.state, user?.id]);
 
   // ── Hospital / category / doctor browsing state ─────────────
   const [step, setStep] = useState(STEP.HOSPITALS);
@@ -625,23 +635,6 @@ export default function PatientDashboard() {
                     <span>{selectedHospital.name}</span>
                     {selectedHospital.address && <span>• {selectedHospital.address}</span>}
                   </div>
-                </div>
-
-                <div
-                  style={{
-                    backgroundColor: 'var(--primary-50)',
-                    border: '1px solid var(--primary-200)',
-                    padding: '0.625rem 1rem',
-                    borderRadius: 'var(--radius-md)',
-                    fontSize: '0.8125rem',
-                    color: 'var(--primary-800)',
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: '0.5rem',
-                  }}
-                >
-                  <Timer size={16} />
-                  <span>10-Minute Exclusive Hold on Selection</span>
                 </div>
               </div>
 
