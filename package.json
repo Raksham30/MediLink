@@ -1,0 +1,17 @@
+{
+  "name": "medilink",
+  "version": "1.0.0",
+  "description": "MediLink microservices platform",
+  "scripts": {
+    "install:all": "npm --prefix services/auth-service install && npm --prefix services/hospital-service install && npm --prefix services/appointment-service install && npm --prefix apps/web-app install",
+    "dev:auth": "npm --prefix services/auth-service run dev",
+    "dev:hospital": "npm --prefix services/hospital-service run dev",
+    "dev:appointment": "npm --prefix services/appointment-service run dev",
+    "dev:web": "npm --prefix apps/web-app run dev",
+    "dev": "concurrently -n auth,hospital,appointment,web -c cyan,green,yellow,magenta \"npm:dev:auth\" \"npm:dev:hospital\" \"npm:dev:appointment\" \"npm:dev:web\"",
+    "start": "concurrently -n auth,hospital,appointment,web -c cyan,green,yellow,magenta \"npm:dev:auth\" \"npm:dev:hospital\" \"npm:dev:appointment\" \"npm:dev:web\""
+  },
+  "devDependencies": {
+    "concurrently": "^9.1.2"
+  }
+}

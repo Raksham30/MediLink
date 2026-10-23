@@ -16,6 +16,21 @@ const startServer = async () => {
       );
     });
 
+    // Start background appointment reminder worker (runs every 60s by default)
+    const notificationService = require('./services/notificationService');
+    const REMINDER_INTERVAL_MS = parseInt(process.env.REMINDER_INTERVAL_MS, 10) || 60000;
+    const reminderTimer = setInterval(async () => {
+      try {
+        await notificationService.processUpcomingReminders({ windowHours: 24 });
+      } catch (err) {
+        console.error('[Reminder Worker] Scheduled scan error:', err.message);
+      }
+    }, REMINDER_INTERVAL_MS);
+
+    if (reminderTimer.unref) {
+      reminderTimer.unref();
+    }
+
     // Handle "port already in use" (and similar listen errors) with a clear,
     // actionable message instead of an unhandled crash + raw stack trace.
     server.on('error', (error) => {

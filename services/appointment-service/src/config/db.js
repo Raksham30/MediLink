@@ -1,17 +1,26 @@
 const mongoose = require('mongoose');
 
 /**
- * Connect to MongoDB.
+ * Connect to MongoDB with retries.
  * This service owns its own database: appointment-db.
  */
-const connectDB = async () => {
-  try {
-    const mongoUri = process.env.MONGO_URI || 'mongodb://localhost:27017/appointment-db';
-    const conn = await mongoose.connect(mongoUri);
-    console.log(`MongoDB connected: ${conn.connection.host} [database: ${conn.connection.name}]`);
-  } catch (error) {
-    console.error(`MongoDB connection error: ${error.message}`);
-    process.exit(1);
+const connectDB = async (retries = 5, delay = 2000) => {
+  const mongoUri = process.env.MONGO_URI || 'mongodb://localhost:27017/appointment-db';
+  for (let attempt = 1; attempt <= retries; attempt++) {
+    try {
+      const conn = await mongoose.connect(mongoUri);
+      console.log(`MongoDB connected: ${conn.connection.host} [database: ${conn.connection.name}]`);
+      return conn;
+    } catch (error) {
+      console.error(`[MongoDB] Connection attempt ${attempt}/${retries} failed: ${error.message}`);
+      if (attempt < retries) {
+        console.log(`[MongoDB] Retrying in ${delay / 1000}s...`);
+        await new Promise((resolve) => setTimeout(resolve, delay));
+      } else {
+        console.error('All MongoDB connection attempts failed. Exiting.');
+        process.exit(1);
+      }
+    }
   }
 };
 

@@ -1,6 +1,7 @@
 const mongoose = require('mongoose');
 const Appointment = require('../models/Appointment');
 const SlotHold = require('../models/SlotHold');
+const notificationService = require('../services/notificationService');
 
 /**
  * POST /api/appointments
@@ -190,6 +191,15 @@ const createAppointment = async (req, res, next) => {
           issueDescription: resolvedIssueDescription,
         },
       });
+    }
+
+    // ── Notification Integration (Member 3) ─────────────────────
+    // Dispatch booking confirmation to Patient and alert to Doctor.
+    // Delivery failures are isolated and never reverse a successfully persisted booking.
+    try {
+      await notificationService.sendBookingNotifications({ appointment });
+    } catch (notifErr) {
+      console.error('[Notification] Failed to dispatch booking notifications:', notifErr.message);
     }
 
     res.status(201).json({
@@ -483,6 +493,18 @@ const cancelAppointment = async (req, res, next) => {
 
       if (useTransaction && session) {
         await session.commitTransaction();
+      }
+
+      // ── Notification Integration (Member 3) ─────────────────────
+      // Dispatch cancellation notifications with reason to doctor / patient.
+      // Delivery failures are isolated and never reverse a successfully persisted cancellation.
+      try {
+        await notificationService.sendCancellationNotifications({
+          appointment: updatedAppointment,
+          cancellationEvent,
+        });
+      } catch (notifErr) {
+        console.error('[Notification] Failed to dispatch cancellation notifications:', notifErr.message);
       }
 
       return res.status(200).json({

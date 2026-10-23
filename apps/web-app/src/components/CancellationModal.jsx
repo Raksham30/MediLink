@@ -1,4 +1,5 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import {
   Calendar,
   Clock,
@@ -10,6 +11,7 @@ import {
   X,
   Loader2,
 } from 'lucide-react';
+import { useAuth } from '../context/AuthContext';
 
 const APPOINTMENT_API_URL =
   import.meta.env.VITE_APPOINTMENT_API_URL || 'http://localhost:5003';
@@ -23,9 +25,24 @@ export default function CancellationModal({
   user,
   token,
 }) {
+  const { refreshAccessToken } = useAuth() || {};
   const [reason, setReason] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState(null);
+
+  // Lock both body and html background scrolling when modal is open
+  useEffect(() => {
+    if (!isOpen) return;
+    const prevBodyOverflow = document.body.style.overflow;
+    const prevHtmlOverflow = document.documentElement.style.overflow;
+    document.body.style.overflow = 'hidden';
+    document.documentElement.style.overflow = 'hidden';
+
+    return () => {
+      document.body.style.overflow = prevBodyOverflow;
+      document.documentElement.style.overflow = prevHtmlOverflow;
+    };
+  }, [isOpen]);
 
   if (!isOpen || !appointment) return null;
 
@@ -61,30 +78,42 @@ export default function CancellationModal({
     try {
       setSubmitting(true);
 
-      const headers = {
-        'Content-Type': 'application/json',
+      const sendCancelRequest = async (activeToken) => {
+        const headers = {
+          'Content-Type': 'application/json',
+        };
+
+        if (activeToken) {
+          headers['Authorization'] = `Bearer ${activeToken}`;
+        }
+        if (user?.id) {
+          headers['x-user-id'] = user.id;
+          headers['x-user-role'] = user.role || role;
+        }
+
+        return fetch(
+          `${APPOINTMENT_API_URL}/api/appointments/${appointment._id}/cancel`,
+          {
+            method: 'POST',
+            headers,
+            body: JSON.stringify({
+              reason: trimmedReason,
+              userId: user?.id,
+              userRole: user?.role || role,
+            }),
+          }
+        );
       };
 
-      if (token) {
-        headers['Authorization'] = `Bearer ${token}`;
-      }
-      if (user?.id) {
-        headers['x-user-id'] = user.id;
-        headers['x-user-role'] = user.role || role;
-      }
+      let res = await sendCancelRequest(token);
 
-      const res = await fetch(
-        `${APPOINTMENT_API_URL}/api/appointments/${appointment._id}/cancel`,
-        {
-          method: 'POST',
-          headers,
-          body: JSON.stringify({
-            reason: trimmedReason,
-            userId: user?.id,
-            userRole: user?.role || role,
-          }),
+      // If token expired, attempt transparent refresh once and retry
+      if (res.status === 401 && typeof refreshAccessToken === 'function') {
+        const freshToken = await refreshAccessToken();
+        if (freshToken) {
+          res = await sendCancelRequest(freshToken);
         }
-      );
+      }
 
       const data = await res.json();
 
@@ -111,7 +140,7 @@ export default function CancellationModal({
     }
   };
 
-  return (
+  const modalContent = (
     <div
       className="modal-overlay"
       onClick={handleBackdropClick}
@@ -119,9 +148,19 @@ export default function CancellationModal({
       aria-modal="true"
       aria-labelledby="cancellation-modal-title"
     >
-      <div className="modal-card" style={{ maxWidth: '520px' }}>
+      <div
+        className="modal-card"
+        onClick={(e) => e.stopPropagation()}
+        style={{
+          maxWidth: '520px',
+          maxHeight: '90vh',
+          display: 'flex',
+          flexDirection: 'column',
+          overflow: 'hidden',
+        }}
+      >
         {/* Modal Header */}
-        <div className="modal-header" style={{ borderBottomColor: 'var(--danger-200)', backgroundColor: 'var(--danger-50)' }}>
+        <div className="modal-header" style={{ flexShrink: 0, borderBottomColor: 'var(--danger-200)', backgroundColor: 'var(--danger-50)' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: '0.625rem' }}>
             <div
               style={{
@@ -166,9 +205,28 @@ export default function CancellationModal({
           </button>
         </div>
 
-        {/* Modal Body */}
-        <form onSubmit={handleConfirmCancel}>
-          <div className="modal-body" style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
+        {/* Modal Body & Form */}
+        <form
+          onSubmit={handleConfirmCancel}
+          style={{
+            display: 'flex',
+            flexDirection: 'column',
+            flex: 1,
+            minHeight: 0,
+            overflow: 'hidden',
+          }}
+        >
+          <div
+            className="modal-body"
+            style={{
+              flex: 1,
+              overflowY: 'auto',
+              overscrollBehavior: 'contain',
+              display: 'flex',
+              flexDirection: 'column',
+              gap: '1rem',
+            }}
+          >
             {/* Warning callout */}
             <div
               style={{
@@ -321,7 +379,7 @@ export default function CancellationModal({
           </div>
 
           {/* Modal Footer */}
-          <div className="modal-footer">
+          <div className="modal-footer" style={{ flexShrink: 0 }}>
             <button
               type="button"
               className="btn btn-secondary"
@@ -350,4 +408,8 @@ export default function CancellationModal({
       </div>
     </div>
   );
+
+  return typeof document !== 'undefined'
+    ? createPortal(modalContent, document.body)
+    : modalContent;
 }

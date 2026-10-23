@@ -2,6 +2,7 @@ import React from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { Activity, LogOut, User as UserIcon } from 'lucide-react';
+import NotificationBell from './NotificationBell';
 
 export default function Navbar() {
   const { user, logout } = useAuth();
@@ -39,7 +40,9 @@ export default function Navbar() {
           <span>MediLink</span>
         </Link>
 
-        <div className="nav-user-section">
+        <div className="nav-user-section" style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
+          <NotificationBell />
+
           <div className="user-profile-tag">
             <UserIcon size={16} className="text-slate-500" />
             <span className="user-profile-name">{user.name}</span>

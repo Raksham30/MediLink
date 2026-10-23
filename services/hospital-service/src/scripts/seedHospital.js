@@ -23,8 +23,17 @@ const Hospital = require('../models/Hospital');
 const seedHospital = async () => {
   const authMongoUri = process.env.AUTH_MONGO_URI || 'mongodb://localhost:27017/auth-db';
 
-  // Secondary connection to Auth DB for doctor/admin lookup
-  const authConn = await mongoose.createConnection(authMongoUri).asPromise();
+  // Secondary connection to Auth DB for doctor/admin lookup with retry
+  let authConn;
+  for (let a = 1; a <= 5; a++) {
+    try {
+      authConn = await mongoose.createConnection(authMongoUri).asPromise();
+      break;
+    } catch (connErr) {
+      if (a === 5) throw connErr;
+      await new Promise((r) => setTimeout(r, 2000));
+    }
+  }
 
   try {
     console.log(`[seed] Connected to Auth DB for lookup: ${authMongoUri}`);

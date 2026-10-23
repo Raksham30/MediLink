@@ -529,8 +529,10 @@ body {
   display: flex;
   align-items: center;
   justify-content: center;
-  z-index: 50;
+  z-index: 1000;
   padding: 1rem;
+  overflow-y: auto;
+  overscroll-behavior: contain;
 }
 
 .modal-card {
@@ -552,6 +554,7 @@ body {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  flex-shrink: 0;
 }
 
 .modal-title {
@@ -563,6 +566,9 @@ body {
 .modal-body {
   padding: 1.5rem;
   overflow-y: auto;
+  overscroll-behavior: contain;
+  flex: 1;
+  min-height: 0;
 }
 
 .modal-footer {
@@ -570,8 +576,10 @@ body {
   background-color: var(--slate-50);
   border-top: 1px solid var(--slate-200);
   display: flex;
+  align-items: center;
   justify-content: flex-end;
   gap: 0.75rem;
+  flex-shrink: 0;
 }
 
 /* Analytics section */
@@ -721,11 +729,11 @@ body {
   .main-content {
     padding: 1.25rem 1rem 3rem;
   }
-  
+
   .navbar-inner {
     padding: 0.75rem 1rem;
   }
-  
+
   .page-header {
     flex-direction: column;
     align-items: flex-start;
@@ -736,6 +744,7 @@ body {
   from {
     transform: rotate(0deg);
   }
+
   to {
     transform: rotate(360deg);
   }
@@ -744,4 +753,3 @@ body {
 .spin {
   animation: spin 1s linear infinite;
 }
-

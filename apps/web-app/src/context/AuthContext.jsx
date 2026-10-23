@@ -14,17 +14,58 @@ export const AuthProvider = ({ children }) => {
   });
   const [loading, setLoading] = useState(true);
 
+  // Refresh access token via /api/auth/refresh (using httpOnly cookie)
+  const refreshAccessToken = async () => {
+    try {
+      const res = await fetch(`${AUTH_API_URL}/api/auth/refresh`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+      });
+
+      const data = await res.json();
+      if (!res.ok || !data.data?.accessToken) {
+        throw new Error(data.message || 'Token refresh failed');
+      }
+
+      const newToken = data.data.accessToken;
+      setAccessToken(newToken);
+      sessionStorage.setItem('medilink_token', newToken);
+      return newToken;
+    } catch (err) {
+      console.warn('Token refresh failed:', err.message);
+      return null;
+    }
+  };
+
   // Fetch current user details from /api/auth/me
   const fetchMe = async (token) => {
     try {
-      const res = await fetch(`${AUTH_API_URL}/api/auth/me`, {
+      let currentToken = token;
+      let res = await fetch(`${AUTH_API_URL}/api/auth/me`, {
         method: 'GET',
         headers: {
-          Authorization: `Bearer ${token}`,
+          Authorization: `Bearer ${currentToken}`,
           'Content-Type': 'application/json',
         },
         credentials: 'include',
       });
+
+      // If token expired, attempt transparent refresh once
+      if (res.status === 401) {
+        const freshToken = await refreshAccessToken();
+        if (freshToken) {
+          currentToken = freshToken;
+          res = await fetch(`${AUTH_API_URL}/api/auth/me`, {
+            method: 'GET',
+            headers: {
+              Authorization: `Bearer ${currentToken}`,
+              'Content-Type': 'application/json',
+            },
+            credentials: 'include',
+          });
+        }
+      }
 
       const data = await res.json();
       if (!res.ok) {
@@ -137,6 +178,7 @@ export const AuthProvider = ({ children }) => {
         signupPatient,
         logout,
         fetchMe,
+        refreshAccessToken,
       }}
     >
       {children}

@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import { useNavigate } from 'react-router-dom';
 import {
   Calendar,
@@ -48,6 +49,20 @@ export default function BookingModal({
       setPatientName(patient.name);
     }
   }, [patient?.name]);
+
+  // Lock both body and html background scrolling when modal is open
+  useEffect(() => {
+    if (!isOpen) return;
+    const prevBodyOverflow = document.body.style.overflow;
+    const prevHtmlOverflow = document.documentElement.style.overflow;
+    document.body.style.overflow = 'hidden';
+    document.documentElement.style.overflow = 'hidden';
+
+    return () => {
+      document.body.style.overflow = prevBodyOverflow;
+      document.documentElement.style.overflow = prevHtmlOverflow;
+    };
+  }, [isOpen]);
 
   // Real-time 10-minute countdown timer
   useEffect(() => {
@@ -217,7 +232,7 @@ export default function BookingModal({
     timeZone: 'UTC',
   });
 
-  return (
+  const modalContent = (
     <div className="modal-overlay" onClick={handleRelease}>
       <div
         className="modal-card"
@@ -650,4 +665,8 @@ export default function BookingModal({
       </div>
     </div>
   );
+
+  return typeof document !== 'undefined'
+    ? createPortal(modalContent, document.body)
+    : modalContent;
 }
