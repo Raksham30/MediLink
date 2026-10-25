@@ -32,6 +32,8 @@ const STEP = {
   BOOKING: 'booking',
 };
 
+const APPOINTMENTS_PREVIEW_COUNT = 5;
+
 const getTodayDateString = () => {
   const d = new Date();
   const offset = d.getTimezoneOffset() * 60000;
@@ -79,6 +81,7 @@ export default function PatientDashboard() {
   const [appointmentsError, setAppointmentsError] = useState(null);
   const [cancellingAppointment, setCancellingAppointment] = useState(null);
   const [cancellationSuccess, setCancellationSuccess] = useState(null);
+  const [showAllAppointments, setShowAllAppointments] = useState(false);
 
   const handleCancellationSuccess = (_cancelledAppt) => {
     setCancellationSuccess('Appointment successfully cancelled. The reserved slot has been released.');
@@ -313,6 +316,15 @@ export default function PatientDashboard() {
     fetchSlots(selectedDoctor.doctorId, selectedDate);
   };
 
+  // Most recent appointments first; show a capped preview unless expanded
+  const sortedAppointments = [...appointments].sort(
+    (a, b) => new Date(b.date) - new Date(a.date)
+  );
+  const visibleAppointments = showAllAppointments
+    ? sortedAppointments
+    : sortedAppointments.slice(0, APPOINTMENTS_PREVIEW_COUNT);
+  const hasMoreAppointments = sortedAppointments.length > APPOINTMENTS_PREVIEW_COUNT;
+
   return (
     <div className="app-layout">
       <Navbar />
@@ -381,169 +393,8 @@ export default function PatientDashboard() {
           </div>
         </div>
 
-        {/* My Appointments */}
-        <div className="card" style={{ marginBottom: '1.75rem' }}>
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '1.25rem' }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
-              <div className="stat-icon-wrapper" style={{ width: '40px', height: '40px' }}>
-                <Calendar size={22} />
-              </div>
-              <div>
-                <h2 style={{ fontSize: '1.25rem', fontWeight: 700, color: 'var(--slate-900)' }}>
-                  My Appointments
-                </h2>
-                <p style={{ fontSize: '0.8125rem', color: 'var(--slate-500)' }}>
-                  Your scheduled and past visits
-                </p>
-              </div>
-            </div>
-            {appointments.length > 0 && (
-              <button
-                type="button"
-                className="btn btn-secondary btn-sm"
-                onClick={fetchAppointments}
-                style={{ display: 'flex', alignItems: 'center', gap: '0.375rem' }}
-              >
-                <RefreshCw size={14} /> Refresh
-              </button>
-            )}
-          </div>
-
-          {cancellationSuccess && (
-            <div
-              className="alert alert-success"
-              style={{
-                marginBottom: '1rem',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-              }}
-            >
-              <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-                <CheckCircle size={18} style={{ color: 'var(--success-600)', flexShrink: 0 }} />
-                <span>{cancellationSuccess}</span>
-              </div>
-              <button
-                type="button"
-                onClick={() => setCancellationSuccess(null)}
-                style={{
-                  background: 'none',
-                  border: 'none',
-                  cursor: 'pointer',
-                  color: 'var(--success-700)',
-                  display: 'flex',
-                  alignItems: 'center',
-                  padding: '0.25rem',
-                }}
-                aria-label="Dismiss message"
-              >
-                <X size={16} />
-              </button>
-            </div>
-          )}
-
-          {loadingAppointments ? (
-            <p style={{ color: 'var(--slate-500)' }}>Loading your appointments...</p>
-          ) : appointmentsError ? (
-            <div className="alert alert-error" style={{ margin: 0 }}>
-              <AlertCircle size={18} style={{ flexShrink: 0 }} />
-              <div>{appointmentsError}</div>
-            </div>
-          ) : appointments.length === 0 ? (
-            <div className="placeholder-box" style={{ minHeight: '140px' }}>
-              <div className="placeholder-icon">
-                <Calendar size={24} />
-              </div>
-              <div className="placeholder-title">No Appointments Yet</div>
-              <p className="placeholder-text">
-                Book your first appointment below to see it appear here.
-              </p>
-            </div>
-          ) : (
-            <div className="table-container">
-              <table className="data-table">
-                <thead>
-                  <tr>
-                    <th>Date &amp; Time</th>
-                    <th>Doctor</th>
-                    <th>Patient</th>
-                    <th>Status</th>
-                    <th style={{ textAlign: 'right' }}>Actions</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {appointments.map((appt) => (
-                    <tr key={appt._id}>
-                      <td style={{ fontWeight: 600 }}>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '0.375rem' }}>
-                          <Clock size={15} style={{ color: 'var(--slate-400)' }} />
-                          <span>{new Date(appt.date).toLocaleString()}</span>
-                        </div>
-                      </td>
-                      <td>
-                        <span className="code-chip">{appt.doctorId}</span>
-                      </td>
-                      <td>
-                        <div style={{ fontWeight: 600, color: 'var(--slate-800)' }}>
-                          {appt.patientName || user?.name}
-                        </div>
-                        {appt.issueDescription && (
-                          <div style={{ fontSize: '0.75rem', color: 'var(--slate-500)', fontStyle: 'italic', marginTop: '0.1rem' }}>
-                            {appt.issueDescription}
-                          </div>
-                        )}
-                      </td>
-                      <td>
-                        <div>
-                          <span className={`badge status-${appt.status?.toLowerCase()}`}>
-                            {appt.status}
-                          </span>
-                          {appt.status === 'cancelled' && appt.cancellationReason && (
-                            <div
-                              style={{
-                                fontSize: '0.75rem',
-                                color: 'var(--danger-700)',
-                                marginTop: '0.35rem',
-                                maxWidth: '240px',
-                                lineHeight: 1.3,
-                              }}
-                              title={appt.cancellationReason}
-                            >
-                              <strong style={{ fontWeight: 600 }}>Reason:</strong> {appt.cancellationReason}
-                            </div>
-                          )}
-                        </div>
-                      </td>
-                      <td style={{ textAlign: 'right' }}>
-                        {appt.status === 'scheduled' ? (
-                          <button
-                            type="button"
-                            className="btn btn-danger btn-sm"
-                            style={{
-                              padding: '0.25rem 0.625rem',
-                              fontSize: '0.75rem',
-                              fontWeight: 600,
-                            }}
-                            onClick={() => setCancellingAppointment(appt)}
-                          >
-                            Cancel
-                          </button>
-                        ) : (
-                          <span style={{ fontSize: '0.75rem', color: 'var(--slate-400)' }}>
-                            —
-                          </span>
-                        )}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
-        </div>
-
         {/* Book an Appointment — Hospital -> Category -> Doctor -> Booking */}
-        <div className="card">
+        <div className="card" style={{ marginBottom: '1.75rem' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', marginBottom: '1.25rem' }}>
             <div className="stat-icon-wrapper" style={{ width: '40px', height: '40px' }}>
               <HeartPulse size={22} />
@@ -1005,6 +856,183 @@ export default function PatientDashboard() {
                   </div>
                 )}
               </div>
+            </>
+          )}
+        </div>
+
+        {/* My Appointments */}
+        <div className="card" style={{ marginBottom: '1.75rem' }}>
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '1.25rem' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
+              <div className="stat-icon-wrapper" style={{ width: '40px', height: '40px' }}>
+                <Calendar size={22} />
+              </div>
+              <div>
+                <h2 style={{ fontSize: '1.25rem', fontWeight: 700, color: 'var(--slate-900)' }}>
+                  My Appointments
+                </h2>
+                <p style={{ fontSize: '0.8125rem', color: 'var(--slate-500)' }}>
+                  Your scheduled and past visits
+                </p>
+              </div>
+            </div>
+            {appointments.length > 0 && (
+              <button
+                type="button"
+                className="btn btn-secondary btn-sm"
+                onClick={fetchAppointments}
+                style={{ display: 'flex', alignItems: 'center', gap: '0.375rem' }}
+              >
+                <RefreshCw size={14} /> Refresh
+              </button>
+            )}
+          </div>
+
+          {cancellationSuccess && (
+            <div
+              className="alert alert-success"
+              style={{
+                marginBottom: '1rem',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+              }}
+            >
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                <CheckCircle size={18} style={{ color: 'var(--success-600)', flexShrink: 0 }} />
+                <span>{cancellationSuccess}</span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setCancellationSuccess(null)}
+                style={{
+                  background: 'none',
+                  border: 'none',
+                  cursor: 'pointer',
+                  color: 'var(--success-700)',
+                  display: 'flex',
+                  alignItems: 'center',
+                  padding: '0.25rem',
+                }}
+                aria-label="Dismiss message"
+              >
+                <X size={16} />
+              </button>
+            </div>
+          )}
+
+          {loadingAppointments ? (
+            <p style={{ color: 'var(--slate-500)' }}>Loading your appointments...</p>
+          ) : appointmentsError ? (
+            <div className="alert alert-error" style={{ margin: 0 }}>
+              <AlertCircle size={18} style={{ flexShrink: 0 }} />
+              <div>{appointmentsError}</div>
+            </div>
+          ) : appointments.length === 0 ? (
+            <div className="placeholder-box" style={{ minHeight: '140px' }}>
+              <div className="placeholder-icon">
+                <Calendar size={24} />
+              </div>
+              <div className="placeholder-title">No Appointments Yet</div>
+              <p className="placeholder-text">
+                Book your first appointment above to see it appear here.
+              </p>
+            </div>
+          ) : (
+            <>
+              <div className="table-container">
+                <table className="data-table">
+                  <thead>
+                    <tr>
+                      <th>Date &amp; Time</th>
+                      <th>Doctor</th>
+                      <th>Patient</th>
+                      <th>Status</th>
+                      <th style={{ textAlign: 'right' }}>Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {visibleAppointments.map((appt) => (
+                      <tr key={appt._id}>
+                        <td style={{ fontWeight: 600 }}>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: '0.375rem' }}>
+                            <Clock size={15} style={{ color: 'var(--slate-400)' }} />
+                            <span>{new Date(appt.date).toLocaleString()}</span>
+                          </div>
+                        </td>
+                        <td>
+                          <span className="code-chip">{appt.doctorId}</span>
+                        </td>
+                        <td>
+                          <div style={{ fontWeight: 600, color: 'var(--slate-800)' }}>
+                            {appt.patientName || user?.name}
+                          </div>
+                          {appt.issueDescription && (
+                            <div style={{ fontSize: '0.75rem', color: 'var(--slate-500)', fontStyle: 'italic', marginTop: '0.1rem' }}>
+                              {appt.issueDescription}
+                            </div>
+                          )}
+                        </td>
+                        <td>
+                          <div>
+                            <span className={`badge status-${appt.status?.toLowerCase()}`}>
+                              {appt.status}
+                            </span>
+                            {appt.status === 'cancelled' && appt.cancellationReason && (
+                              <div
+                                style={{
+                                  fontSize: '0.75rem',
+                                  color: 'var(--danger-700)',
+                                  marginTop: '0.35rem',
+                                  maxWidth: '240px',
+                                  lineHeight: 1.3,
+                                }}
+                                title={appt.cancellationReason}
+                              >
+                                <strong style={{ fontWeight: 600 }}>Reason:</strong> {appt.cancellationReason}
+                              </div>
+                            )}
+                          </div>
+                        </td>
+                        <td style={{ textAlign: 'right' }}>
+                          {appt.status === 'scheduled' ? (
+                            <button
+                              type="button"
+                              className="btn btn-danger btn-sm"
+                              style={{
+                                padding: '0.25rem 0.625rem',
+                                fontSize: '0.75rem',
+                                fontWeight: 600,
+                              }}
+                              onClick={() => setCancellingAppointment(appt)}
+                            >
+                              Cancel
+                            </button>
+                          ) : (
+                            <span style={{ fontSize: '0.75rem', color: 'var(--slate-400)' }}>
+                              —
+                            </span>
+                          )}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+
+              {hasMoreAppointments && (
+                <div style={{ display: 'flex', justifyContent: 'center', marginTop: '1rem' }}>
+                  <button
+                    type="button"
+                    className="btn btn-secondary btn-sm"
+                    onClick={() => setShowAllAppointments((prev) => !prev)}
+                  >
+                    {showAllAppointments
+                      ? 'Show Less'
+                      : `Show More (${sortedAppointments.length - APPOINTMENTS_PREVIEW_COUNT} more)`}
+                  </button>
+                </div>
+              )}
             </>
           )}
         </div>
