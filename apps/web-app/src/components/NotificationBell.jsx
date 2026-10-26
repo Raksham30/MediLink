@@ -10,6 +10,7 @@ import {
   AlertCircle,
   RefreshCw,
   ExternalLink,
+  Trash2,
 } from 'lucide-react';
 
 const APPOINTMENT_API_URL = import.meta.env.VITE_APPOINTMENT_API_URL || 'http://localhost:5003';
@@ -86,6 +87,21 @@ export default function NotificationBell() {
       });
       if (res.ok) {
         setNotifications((prev) => prev.map((n) => ({ ...n, read: true })));
+        setUnreadCount(0);
+      }
+    } catch {
+      // ignore
+    }
+  };
+
+  const clearAllNotifications = async () => {
+    if (!user?.id) return;
+    try {
+      const res = await fetch(`${APPOINTMENT_API_URL}/api/notifications/recipient/${user.id}`, {
+        method: 'DELETE',
+      });
+      if (res.ok) {
+        setNotifications([]);
         setUnreadCount(0);
       }
     } catch {
@@ -335,7 +351,29 @@ export default function NotificationBell() {
                   title="Mark all as read"
                 >
                   <CheckCheck size={14} />
-                  <span>Mark all read</span>
+                  <span>Mark read</span>
+                </button>
+              )}
+              {notifications.length > 0 && (
+                <button
+                  onClick={clearAllNotifications}
+                  style={{
+                    background: 'none',
+                    border: 'none',
+                    color: 'var(--danger-600, #dc2626)',
+                    fontSize: '0.75rem',
+                    fontWeight: 600,
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: '0.25rem',
+                    cursor: 'pointer',
+                    padding: '0.25rem 0.5rem',
+                    borderRadius: 'var(--radius-sm)',
+                  }}
+                  title="Clear all notifications"
+                >
+                  <Trash2 size={13} />
+                  <span>Clear all</span>
                 </button>
               )}
               <button

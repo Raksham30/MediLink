@@ -16,14 +16,19 @@ const startServer = async () => {
       );
     });
 
-    // Start background appointment reminder worker (runs every 60s by default)
+    // Start background appointment reminder worker & cancelled appointment cleanup (runs every 60s)
     const notificationService = require('./services/notificationService');
     const REMINDER_INTERVAL_MS = parseInt(process.env.REMINDER_INTERVAL_MS, 10) || 60000;
+
+    // Initial pass on startup
+    notificationService.cleanupOldCancelledAppointments().catch(() => {});
+
     const reminderTimer = setInterval(async () => {
       try {
         await notificationService.processUpcomingReminders({ windowHours: 24 });
+        await notificationService.cleanupOldCancelledAppointments();
       } catch (err) {
-        console.error('[Reminder Worker] Scheduled scan error:', err.message);
+        console.error('[Reminder Worker] Scheduled task error:', err.message);
       }
     }, REMINDER_INTERVAL_MS);
 

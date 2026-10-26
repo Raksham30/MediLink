@@ -77,6 +77,7 @@ export default function PatientDashboard() {
 
   // ── This patient's existing appointments & cancellation state ──
   const [appointments, setAppointments] = useState([]);
+  const [appointmentsTab, setAppointmentsTab] = useState('upcoming'); // 'upcoming' | 'all' | 'past'
   const [loadingAppointments, setLoadingAppointments] = useState(true);
   const [appointmentsError, setAppointmentsError] = useState(null);
   const [cancellingAppointment, setCancellingAppointment] = useState(null);
@@ -316,14 +317,31 @@ export default function PatientDashboard() {
     fetchSlots(selectedDoctor.doctorId, selectedDate);
   };
 
-  // Most recent appointments first; show a capped preview unless expanded
-  const sortedAppointments = [...appointments].sort(
+  // Derived filtered appointments
+  const nowMs = Date.now();
+  const upcomingAppointments = appointments
+    .filter((a) => a.status === 'scheduled' && new Date(a.date).getTime() >= nowMs)
+    .sort((a, b) => new Date(a.date) - new Date(b.date));
+
+  const pastAppointments = appointments
+    .filter((a) => a.status === 'cancelled' || new Date(a.date).getTime() < nowMs)
+    .sort((a, b) => new Date(b.date) - new Date(a.date));
+
+  const allSortedAppointments = [...appointments].sort(
     (a, b) => new Date(b.date) - new Date(a.date)
   );
+
+  const displayedAppointments =
+    appointmentsTab === 'upcoming'
+      ? upcomingAppointments
+      : appointmentsTab === 'past'
+      ? pastAppointments
+      : allSortedAppointments;
+
   const visibleAppointments = showAllAppointments
-    ? sortedAppointments
-    : sortedAppointments.slice(0, APPOINTMENTS_PREVIEW_COUNT);
-  const hasMoreAppointments = sortedAppointments.length > APPOINTMENTS_PREVIEW_COUNT;
+    ? displayedAppointments
+    : displayedAppointments.slice(0, APPOINTMENTS_PREVIEW_COUNT);
+  const hasMoreAppointments = displayedAppointments.length > APPOINTMENTS_PREVIEW_COUNT;
 
   return (
     <div className="app-layout">
@@ -888,6 +906,119 @@ export default function PatientDashboard() {
             )}
           </div>
 
+          {/* Filter Tabs */}
+          <div
+            style={{
+              display: 'flex',
+              gap: '0.5rem',
+              marginBottom: '1.25rem',
+              borderBottom: '1px solid var(--slate-200)',
+              paddingBottom: '0.5rem',
+            }}
+          >
+            <button
+              type="button"
+              onClick={() => {
+                setAppointmentsTab('upcoming');
+                setShowAllAppointments(false);
+              }}
+              style={{
+                background: appointmentsTab === 'upcoming' ? 'var(--primary-50)' : 'transparent',
+                color: appointmentsTab === 'upcoming' ? 'var(--primary-700)' : 'var(--slate-600)',
+                border: appointmentsTab === 'upcoming' ? '1px solid var(--primary-200)' : '1px solid transparent',
+                borderRadius: 'var(--radius-sm)',
+                padding: '0.375rem 0.75rem',
+                fontSize: '0.8125rem',
+                fontWeight: 600,
+                cursor: 'pointer',
+                display: 'flex',
+                alignItems: 'center',
+                gap: '0.375rem',
+              }}
+            >
+              <span>Upcoming</span>
+              <span
+                style={{
+                  background: appointmentsTab === 'upcoming' ? 'var(--primary-200)' : 'var(--slate-100)',
+                  color: appointmentsTab === 'upcoming' ? 'var(--primary-800)' : 'var(--slate-600)',
+                  fontSize: '0.7rem',
+                  padding: '0.1rem 0.4rem',
+                  borderRadius: '999px',
+                }}
+              >
+                {upcomingAppointments.length}
+              </span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                setAppointmentsTab('all');
+                setShowAllAppointments(false);
+              }}
+              style={{
+                background: appointmentsTab === 'all' ? 'var(--primary-50)' : 'transparent',
+                color: appointmentsTab === 'all' ? 'var(--primary-700)' : 'var(--slate-600)',
+                border: appointmentsTab === 'all' ? '1px solid var(--primary-200)' : '1px solid transparent',
+                borderRadius: 'var(--radius-sm)',
+                padding: '0.375rem 0.75rem',
+                fontSize: '0.8125rem',
+                fontWeight: 600,
+                cursor: 'pointer',
+                display: 'flex',
+                alignItems: 'center',
+                gap: '0.375rem',
+              }}
+            >
+              <span>All Appointments</span>
+              <span
+                style={{
+                  background: appointmentsTab === 'all' ? 'var(--primary-200)' : 'var(--slate-100)',
+                  color: appointmentsTab === 'all' ? 'var(--primary-800)' : 'var(--slate-600)',
+                  fontSize: '0.7rem',
+                  padding: '0.1rem 0.4rem',
+                  borderRadius: '999px',
+                }}
+              >
+                {appointments.length}
+              </span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                setAppointmentsTab('past');
+                setShowAllAppointments(false);
+              }}
+              style={{
+                background: appointmentsTab === 'past' ? 'var(--primary-50)' : 'transparent',
+                color: appointmentsTab === 'past' ? 'var(--primary-700)' : 'var(--slate-600)',
+                border: appointmentsTab === 'past' ? '1px solid var(--primary-200)' : '1px solid transparent',
+                borderRadius: 'var(--radius-sm)',
+                padding: '0.375rem 0.75rem',
+                fontSize: '0.8125rem',
+                fontWeight: 600,
+                cursor: 'pointer',
+                display: 'flex',
+                alignItems: 'center',
+                gap: '0.375rem',
+              }}
+            >
+              <span>Past &amp; Cancelled</span>
+              <span
+                style={{
+                  background: appointmentsTab === 'past' ? 'var(--primary-200)' : 'var(--slate-100)',
+                  color: appointmentsTab === 'past' ? 'var(--primary-800)' : 'var(--slate-600)',
+                  fontSize: '0.7rem',
+                  padding: '0.1rem 0.4rem',
+                  borderRadius: '999px',
+                }}
+              >
+                {pastAppointments.length}
+              </span>
+            </button>
+          </div>
+
           {cancellationSuccess && (
             <div
               className="alert alert-success"
@@ -928,14 +1059,22 @@ export default function PatientDashboard() {
               <AlertCircle size={18} style={{ flexShrink: 0 }} />
               <div>{appointmentsError}</div>
             </div>
-          ) : appointments.length === 0 ? (
+          ) : displayedAppointments.length === 0 ? (
             <div className="placeholder-box" style={{ minHeight: '140px' }}>
               <div className="placeholder-icon">
                 <Calendar size={24} />
               </div>
-              <div className="placeholder-title">No Appointments Yet</div>
+              <div className="placeholder-title">
+                {appointmentsTab === 'upcoming'
+                  ? 'No Upcoming Appointments'
+                  : appointmentsTab === 'past'
+                  ? 'No Past or Cancelled Appointments'
+                  : 'No Appointments Yet'}
+              </div>
               <p className="placeholder-text">
-                Book your first appointment above to see it appear here.
+                {appointmentsTab === 'upcoming'
+                  ? 'Book an appointment above to see your scheduled visits here.'
+                  : 'Your appointment history will appear here.'}
               </p>
             </div>
           ) : (
@@ -1029,7 +1168,7 @@ export default function PatientDashboard() {
                   >
                     {showAllAppointments
                       ? 'Show Less'
-                      : `Show More (${sortedAppointments.length - APPOINTMENTS_PREVIEW_COUNT} more)`}
+                      : `Show More (${displayedAppointments.length - APPOINTMENTS_PREVIEW_COUNT} more)`}
                   </button>
                 </div>
               )}

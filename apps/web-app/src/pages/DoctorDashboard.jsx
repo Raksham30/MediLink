@@ -18,11 +18,15 @@ import {
 const HOSPITAL_API_URL = import.meta.env.VITE_HOSPITAL_API_URL || 'http://localhost:5002';
 const APPOINTMENT_API_URL = import.meta.env.VITE_APPOINTMENT_API_URL || 'http://localhost:5003';
 
+const APPOINTMENTS_PREVIEW_COUNT = 5;
+
 export default function DoctorDashboard() {
   const { user, accessToken } = useAuth();
 
   const [hospital, setHospital] = useState(null);
   const [appointments, setAppointments] = useState([]);
+  const [activeTab, setActiveTab] = useState('upcoming'); // 'upcoming' | 'all' | 'past'
+  const [showAllAppointments, setShowAllAppointments] = useState(false);
   const [loadingHospital, setLoadingHospital] = useState(true);
   const [loadingAppointments, setLoadingAppointments] = useState(true);
   const [hospitalError, setHospitalError] = useState(null);
@@ -77,6 +81,32 @@ export default function DoctorDashboard() {
     setCancellationSuccess('Appointment successfully cancelled. The time slot has been released for patient rebooking.');
     fetchAppointments();
   };
+
+  // Derived filtered appointments
+  const nowMs = Date.now();
+  const upcomingAppointments = appointments
+    .filter((a) => a.status === 'scheduled' && new Date(a.date).getTime() >= nowMs)
+    .sort((a, b) => new Date(a.date) - new Date(b.date));
+
+  const pastAppointments = appointments
+    .filter((a) => a.status === 'cancelled' || new Date(a.date).getTime() < nowMs)
+    .sort((a, b) => new Date(b.date) - new Date(a.date));
+
+  const allSortedAppointments = [...appointments].sort(
+    (a, b) => new Date(b.date) - new Date(a.date)
+  );
+
+  const displayedAppointments =
+    activeTab === 'upcoming'
+      ? upcomingAppointments
+      : activeTab === 'past'
+        ? pastAppointments
+        : allSortedAppointments;
+
+  const visibleAppointments = showAllAppointments
+    ? displayedAppointments
+    : displayedAppointments.slice(0, APPOINTMENTS_PREVIEW_COUNT);
+  const hasMoreAppointments = displayedAppointments.length > APPOINTMENTS_PREVIEW_COUNT;
 
   return (
     <div className="app-layout">
@@ -156,7 +186,7 @@ export default function DoctorDashboard() {
               </div>
               <div>
                 <h2 style={{ fontSize: '1.25rem', fontWeight: 700, color: 'var(--slate-900)' }}>
-                  Upcoming Patient Appointments
+                  Patient Appointments
                 </h2>
                 <p style={{ fontSize: '0.8125rem', color: 'var(--slate-500)' }}>
                   Scheduled consultations and medical visits
@@ -173,6 +203,110 @@ export default function DoctorDashboard() {
                 <RefreshCw size={14} /> Refresh
               </button>
             )}
+          </div>
+
+          {/* Filter Tabs */}
+          <div
+            style={{
+              display: 'flex',
+              gap: '0.5rem',
+              marginBottom: '1.25rem',
+              borderBottom: '1px solid var(--slate-200)',
+              paddingBottom: '0.5rem',
+            }}
+          >
+            <button
+              type="button"
+              onClick={() => setActiveTab('upcoming')}
+              style={{
+                background: activeTab === 'upcoming' ? 'var(--primary-50)' : 'transparent',
+                color: activeTab === 'upcoming' ? 'var(--primary-700)' : 'var(--slate-600)',
+                border: activeTab === 'upcoming' ? '1px solid var(--primary-200)' : '1px solid transparent',
+                borderRadius: 'var(--radius-sm)',
+                padding: '0.375rem 0.75rem',
+                fontSize: '0.8125rem',
+                fontWeight: 600,
+                cursor: 'pointer',
+                display: 'flex',
+                alignItems: 'center',
+                gap: '0.375rem',
+              }}
+            >
+              <span>Upcoming</span>
+              <span
+                style={{
+                  background: activeTab === 'upcoming' ? 'var(--primary-200)' : 'var(--slate-100)',
+                  color: activeTab === 'upcoming' ? 'var(--primary-800)' : 'var(--slate-600)',
+                  fontSize: '0.7rem',
+                  padding: '0.1rem 0.4rem',
+                  borderRadius: '999px',
+                }}
+              >
+                {upcomingAppointments.length}
+              </span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setActiveTab('all')}
+              style={{
+                background: activeTab === 'all' ? 'var(--primary-50)' : 'transparent',
+                color: activeTab === 'all' ? 'var(--primary-700)' : 'var(--slate-600)',
+                border: activeTab === 'all' ? '1px solid var(--primary-200)' : '1px solid transparent',
+                borderRadius: 'var(--radius-sm)',
+                padding: '0.375rem 0.75rem',
+                fontSize: '0.8125rem',
+                fontWeight: 600,
+                cursor: 'pointer',
+                display: 'flex',
+                alignItems: 'center',
+                gap: '0.375rem',
+              }}
+            >
+              <span>All Appointments</span>
+              <span
+                style={{
+                  background: activeTab === 'all' ? 'var(--primary-200)' : 'var(--slate-100)',
+                  color: activeTab === 'all' ? 'var(--primary-800)' : 'var(--slate-600)',
+                  fontSize: '0.7rem',
+                  padding: '0.1rem 0.4rem',
+                  borderRadius: '999px',
+                }}
+              >
+                {appointments.length}
+              </span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setActiveTab('past')}
+              style={{
+                background: activeTab === 'past' ? 'var(--primary-50)' : 'transparent',
+                color: activeTab === 'past' ? 'var(--primary-700)' : 'var(--slate-600)',
+                border: activeTab === 'past' ? '1px solid var(--primary-200)' : '1px solid transparent',
+                borderRadius: 'var(--radius-sm)',
+                padding: '0.375rem 0.75rem',
+                fontSize: '0.8125rem',
+                fontWeight: 600,
+                cursor: 'pointer',
+                display: 'flex',
+                alignItems: 'center',
+                gap: '0.375rem',
+              }}
+            >
+              <span>Past &amp; Cancelled</span>
+              <span
+                style={{
+                  background: activeTab === 'past' ? 'var(--primary-200)' : 'var(--slate-100)',
+                  color: activeTab === 'past' ? 'var(--primary-800)' : 'var(--slate-600)',
+                  fontSize: '0.7rem',
+                  padding: '0.1rem 0.4rem',
+                  borderRadius: '999px',
+                }}
+              >
+                {pastAppointments.length}
+              </span>
+            </button>
           </div>
 
           {cancellationSuccess && (
@@ -215,18 +349,27 @@ export default function DoctorDashboard() {
               <AlertCircle size={18} style={{ flexShrink: 0 }} />
               <div>Failed to load appointments: {appointmentsError}</div>
             </div>
-          ) : appointments.length === 0 ? (
+          ) : displayedAppointments.length === 0 ? (
             <div className="placeholder-box" style={{ minHeight: '180px' }}>
               <div className="placeholder-icon">
                 <Calendar size={24} />
               </div>
-              <div className="placeholder-title">No Appointments Booked Yet</div>
+              <div className="placeholder-title">
+                {activeTab === 'upcoming'
+                  ? 'No Upcoming Appointments'
+                  : activeTab === 'past'
+                    ? 'No Past or Cancelled Appointments'
+                    : 'No Appointments Booked Yet'}
+              </div>
               <p className="placeholder-text">
-                When patients schedule appointments with you at {hospital?.name || 'your hospital'}, they will appear in this list.
+                {activeTab === 'upcoming'
+                  ? 'When patients schedule new upcoming visits with you, they will appear here.'
+                  : `When appointments are scheduled with you at ${hospital?.name || 'your hospital'}, they will appear here.`}
               </p>
             </div>
           ) : (
-            <div className="table-container">
+            <>
+              <div className="table-container">
               <table className="data-table">
                 <thead>
                   <tr>
@@ -238,7 +381,7 @@ export default function DoctorDashboard() {
                   </tr>
                 </thead>
                 <tbody>
-                  {appointments.map((appt) => (
+                  {visibleAppointments.map((appt) => (
                     <tr key={appt._id}>
                       <td style={{ fontWeight: 600 }}>
                         <div style={{ display: 'flex', alignItems: 'center', gap: '0.375rem' }}>
@@ -309,8 +452,23 @@ export default function DoctorDashboard() {
                 </tbody>
               </table>
             </div>
-          )}
-        </div>
+
+            {hasMoreAppointments && (
+              <div style={{ display: 'flex', justifyContent: 'center', marginTop: '1rem' }}>
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-sm"
+                  onClick={() => setShowAllAppointments((prev) => !prev)}
+                >
+                  {showAllAppointments
+                    ? 'Show Less'
+                    : `Show More (${displayedAppointments.length - APPOINTMENTS_PREVIEW_COUNT} more)`}
+                </button>
+              </div>
+            )}
+          </>
+        )}
+      </div>
       </main>
 
       {/* Appointment Cancellation Modal */}

@@ -172,10 +172,44 @@ const getAppointmentNotifications = async (req, res, next) => {
   }
 };
 
+/**
+ * DELETE /api/notifications/recipient/:recipientId
+ * DELETE /api/notifications
+ * Clears all notifications for a recipient.
+ */
+const clearAllNotifications = async (req, res, next) => {
+  try {
+    const recipientId =
+      req.params.recipientId ||
+      req.body?.recipientId ||
+      req.user?.userId ||
+      req.headers['x-user-id'];
+
+    if (!recipientId) {
+      return res.status(400).json({
+        success: false,
+        code: 400,
+        message: 'recipientId is required',
+      });
+    }
+
+    const deletedCount = await notificationService.clearAllNotificationsForRecipient(recipientId);
+
+    res.status(200).json({
+      success: true,
+      message: `Cleared ${deletedCount} notifications`,
+      deletedCount,
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
 module.exports = {
   getNotifications,
   markAsRead,
   markAllAsRead,
+  clearAllNotifications,
   triggerReminderScan,
   getAppointmentNotifications,
 };

@@ -3,6 +3,7 @@ const {
   getNotifications,
   markAsRead,
   markAllAsRead,
+  clearAllNotifications,
   triggerReminderScan,
   getAppointmentNotifications,
 } = require('../controllers/notificationController');
@@ -16,6 +17,8 @@ router.post('/reminders/process', triggerReminderScan);
 // ── Notification Read State Updates ───────────────────────────
 router.patch('/read-all', authenticate, markAllAsRead);
 router.patch('/recipient/:recipientId/read-all', markAllAsRead);
+router.delete('/recipient/:recipientId', clearAllNotifications);
+router.delete('/', authenticate, clearAllNotifications);
 router.patch('/:id/read', markAsRead);
 
 // ── Appointment Audit ─────────────────────────────────────────

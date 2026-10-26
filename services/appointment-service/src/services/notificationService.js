@@ -537,6 +537,42 @@ const markAllNotificationsAsRead = async (recipientId) => {
   return result.modifiedCount;
 };
 
+/**
+ * Permanently deletes all notifications for a recipient.
+ */
+const clearAllNotificationsForRecipient = async (recipientId) => {
+  if (!recipientId) throw new Error('recipientId is required');
+
+  const result = await Notification.deleteMany({
+    recipientId: String(recipientId),
+  });
+
+  return result.deletedCount;
+};
+
+/**
+ * Purges cancelled appointments whose cancellation date is older than 7 days.
+ * Strictly checks status === 'cancelled' so scheduled and completed appointments are never removed.
+ */
+const cleanupOldCancelledAppointments = async () => {
+  try {
+    const sevenDaysAgo = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
+    const deleteFilter = {
+      status: 'cancelled',
+      $or: [
+        { cancelledAt: { $lt: sevenDaysAgo } },
+        { cancelledAt: null, updatedAt: { $lt: sevenDaysAgo } },
+        { cancelledAt: { $exists: false }, updatedAt: { $lt: sevenDaysAgo } },
+      ],
+    };
+    const result = await Appointment.deleteMany(deleteFilter);
+    return result.deletedCount || 0;
+  } catch (err) {
+    console.error('[Cleanup Worker] Error in cleanupOldCancelledAppointments:', err.message);
+    return 0;
+  }
+};
+
 module.exports = {
   formatSlotDisplay,
   createOrGetNotification,
@@ -547,4 +583,6 @@ module.exports = {
   getNotificationsForRecipient,
   markNotificationAsRead,
   markAllNotificationsAsRead,
+  clearAllNotificationsForRecipient,
+  cleanupOldCancelledAppointments,
 };

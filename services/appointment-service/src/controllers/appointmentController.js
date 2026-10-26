@@ -220,14 +220,51 @@ const createAppointment = async (req, res, next) => {
 };
 
 /**
+ * Automatically purges cancelled appointments after 7 days.
+ * Only appointments with status === 'cancelled' whose cancellation date is
+ * older than 7 days are removed; all scheduled/completed appointments are kept intact.
+ */
+const purgeOldCancelledAppointments = async () => {
+  try {
+    const sevenDaysAgo = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
+    const deleteFilter = {
+      status: 'cancelled',
+      $or: [
+        { cancelledAt: { $lt: sevenDaysAgo } },
+        { cancelledAt: null, updatedAt: { $lt: sevenDaysAgo } },
+        { cancelledAt: { $exists: false }, updatedAt: { $lt: sevenDaysAgo } },
+      ],
+    };
+    await Appointment.deleteMany(deleteFilter);
+  } catch (err) {
+    console.error('[Cleanup] Error purging old cancelled appointments:', err.message);
+  }
+};
+
+/**
  * GET /api/appointments/doctor/:doctorId
  * Returns list of appointments for a given doctor.
+ * Excludes cancelled appointments older than 7 days and triggers purge.
  */
 const getAppointmentsByDoctor = async (req, res, next) => {
   try {
     const { doctorId } = req.params;
+    await purgeOldCancelledAppointments();
 
-    const appointments = await Appointment.find({ doctorId }).sort({ date: -1 });
+    const sevenDaysAgo = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
+    const appointments = await Appointment.find({
+      doctorId,
+      $nor: [
+        {
+          status: 'cancelled',
+          $or: [
+            { cancelledAt: { $lt: sevenDaysAgo } },
+            { cancelledAt: null, updatedAt: { $lt: sevenDaysAgo } },
+            { cancelledAt: { $exists: false }, updatedAt: { $lt: sevenDaysAgo } },
+          ],
+        },
+      ],
+    }).sort({ date: -1 });
 
     res.status(200).json({
       success: true,
@@ -242,12 +279,27 @@ const getAppointmentsByDoctor = async (req, res, next) => {
 /**
  * GET /api/appointments/patient/:patientId
  * Returns list of appointments for a given patient.
+ * Excludes cancelled appointments older than 7 days and triggers purge.
  */
 const getAppointmentsByPatient = async (req, res, next) => {
   try {
     const { patientId } = req.params;
+    await purgeOldCancelledAppointments();
 
-    const appointments = await Appointment.find({ patientId }).sort({ date: -1 });
+    const sevenDaysAgo = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
+    const appointments = await Appointment.find({
+      patientId,
+      $nor: [
+        {
+          status: 'cancelled',
+          $or: [
+            { cancelledAt: { $lt: sevenDaysAgo } },
+            { cancelledAt: null, updatedAt: { $lt: sevenDaysAgo } },
+            { cancelledAt: { $exists: false }, updatedAt: { $lt: sevenDaysAgo } },
+          ],
+        },
+      ],
+    }).sort({ date: -1 });
 
     res.status(200).json({
       success: true,
