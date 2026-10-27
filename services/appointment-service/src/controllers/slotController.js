@@ -154,8 +154,23 @@ const getAvailableSlots = async (req, res, next) => {
         if (patientId && hold.patientId === patientId) {
           isHeldByMe = true;
         }
-      } else if (slot.dateObj.getTime() <= now.getTime()) {
-        status = 'past';
+      } else {
+        // Compare slot calendar date and rawTime with current time in client's local timezone
+        const clientTzOffset = req.query.timezoneOffset !== undefined ? Number(req.query.timezoneOffset) : now.getTimezoneOffset();
+        // Client's current local date and time
+        const clientNow = new Date(now.getTime() - clientTzOffset * 60000);
+        const clientTodayStr = clientNow.toISOString().split('T')[0];
+        
+        if (dateStr < clientTodayStr) {
+          status = 'past';
+        } else if (dateStr === clientTodayStr) {
+          const clientHour = clientNow.getUTCHours();
+          const clientMinute = clientNow.getUTCMinutes();
+          const [slotHour, slotMinute] = slot.rawTime.split(':').map(Number);
+          if (slotHour < clientHour || (slotHour === clientHour && slotMinute <= clientMinute)) {
+            status = 'past';
+          }
+        }
       }
 
       return {
@@ -169,12 +184,15 @@ const getAvailableSlots = async (req, res, next) => {
       };
     });
 
+    // Exclude unbooked slots that have already passed (keep booked/held, remove unbooked past slots)
+    const activeSlots = slots.filter((slot) => slot.status !== 'past');
+
     res.status(200).json({
       success: true,
       data: {
         doctorId,
         date: dateStr,
-        slots,
+        slots: activeSlots,
       },
     });
   } catch (error) {

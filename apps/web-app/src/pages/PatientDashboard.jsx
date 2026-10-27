@@ -188,10 +188,11 @@ export default function PatientDashboard() {
       setLoadingSlots(true);
       setSlotsError(null);
       const patientParam = user?.id ? `&patientId=${encodeURIComponent(user.id)}` : '';
+      const tzOffset = new Date().getTimezoneOffset();
       const res = await fetch(
         `${APPOINTMENT_API_URL}/api/appointments/slots?doctorId=${encodeURIComponent(
           docId
-        )}&date=${encodeURIComponent(date)}${patientParam}`
+        )}&date=${encodeURIComponent(date)}&timezoneOffset=${encodeURIComponent(tzOffset)}${patientParam}`
       );
       let data;
       try {
@@ -204,7 +205,29 @@ export default function PatientDashboard() {
         throw new Error(data.message || `Failed to fetch slots (HTTP ${res.status})`);
       }
 
-      setSlots(data.data?.slots || []);
+      const rawSlots = data.data?.slots || [];
+      const now = new Date();
+      const todayStr = getTodayDateString();
+      const currentHour = now.getHours();
+      const currentMinute = now.getMinutes();
+
+      // Do not display time slots that have already passed unless held or booked
+      const visibleSlots = rawSlots.filter((slot) => {
+        if (slot.status === 'past') return false;
+        // If viewing today, filter out available slots whose time has passed
+        if (date === todayStr && slot.status === 'available') {
+          const raw = slot.rawTime || '';
+          const [h, m] = raw.split(':').map(Number);
+          if (!isNaN(h) && !isNaN(m)) {
+            if (h < currentHour || (h === currentHour && m <= currentMinute)) {
+              return false;
+            }
+          }
+        }
+        return true;
+      });
+
+      setSlots(visibleSlots);
     } catch (err) {
       if (err instanceof TypeError) {
         setSlotsError('Could not reach Appointment Service to check slots. Please try again.');
