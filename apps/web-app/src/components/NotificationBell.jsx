@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import {
   Bell,
@@ -7,16 +8,17 @@ import {
   XCircle,
   Clock,
   CheckCheck,
-  AlertCircle,
   RefreshCw,
-  ExternalLink,
   Trash2,
+  FileText,
+  CalendarPlus,
 } from 'lucide-react';
 
 const APPOINTMENT_API_URL = import.meta.env.VITE_APPOINTMENT_API_URL || 'http://localhost:5003';
 
 export default function NotificationBell() {
   const { user } = useAuth();
+  const navigate = useNavigate();
   const [notifications, setNotifications] = useState([]);
   const [unreadCount, setUnreadCount] = useState(0);
   const [isOpen, setIsOpen] = useState(false);
@@ -203,6 +205,42 @@ export default function NotificationBell() {
             }}
           >
             <Clock size={18} />
+          </div>
+        );
+      case 'CONSULTATION_COMPLETED':
+        return (
+          <div
+            style={{
+              width: '32px',
+              height: '32px',
+              borderRadius: '8px',
+              background: 'var(--primary-50)',
+              color: 'var(--primary-700)',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              flexShrink: 0,
+            }}
+          >
+            <FileText size={18} />
+          </div>
+        );
+      case 'FOLLOW_UP_REMINDER':
+        return (
+          <div
+            style={{
+              width: '32px',
+              height: '32px',
+              borderRadius: '8px',
+              background: 'var(--info-50)',
+              color: 'var(--info-700)',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              flexShrink: 0,
+            }}
+          >
+            <CalendarPlus size={18} />
           </div>
         );
       default:
@@ -548,6 +586,46 @@ export default function NotificationBell() {
                         }}
                       >
                         <strong>Reason:</strong> {n.details.cancellationReason}
+                      </div>
+                    )}
+
+                    {/* Action link for Consultation Completed or Follow-Up Reminder */}
+                    {(n.type === 'CONSULTATION_COMPLETED' || n.type === 'FOLLOW_UP_REMINDER') && (
+                      <div style={{ marginTop: '0.4rem' }}>
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            if (!n.read) markAsRead(n._id);
+                            setIsOpen(false);
+                            if (n.type === 'FOLLOW_UP_REMINDER') {
+                              navigate('/patient', {
+                                state: {
+                                  preselectFollowUp: {
+                                    hospitalId: n.details?.hospitalId,
+                                    doctorId: n.details?.doctorId,
+                                  },
+                                },
+                              });
+                            } else if (n.details?.consultationId) {
+                              navigate(`/patient/medical-records/${n.details.consultationId}`);
+                            } else {
+                              navigate('/patient/medical-records');
+                            }
+                          }}
+                          style={{
+                            background: 'var(--primary-50)',
+                            color: 'var(--primary-700)',
+                            border: '1px solid var(--primary-200)',
+                            borderRadius: '4px',
+                            padding: '0.2rem 0.5rem',
+                            fontSize: '0.7rem',
+                            fontWeight: 700,
+                            cursor: 'pointer',
+                          }}
+                        >
+                          {n.type === 'FOLLOW_UP_REMINDER' ? 'Book Follow-Up' : 'View Medical Record'}
+                        </button>
                       </div>
                     )}
 

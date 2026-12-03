@@ -205,6 +205,61 @@ const clearAllNotifications = async (req, res, next) => {
   }
 };
 
+const createInternalNotification = async (req, res, next) => {
+  try {
+    const {
+      recipientId,
+      recipientRole = 'patient',
+      appointmentId,
+      type,
+      title,
+      message,
+      details = {},
+      deduplicationKey,
+    } = req.body || {};
+
+    if (!recipientId || !appointmentId || !type || !title || !message || !deduplicationKey) {
+      return res.status(400).json({
+        success: false,
+        code: 400,
+        message:
+          'recipientId, appointmentId, type, title, message, and deduplicationKey are required.',
+      });
+    }
+
+    if (!mongoose.Types.ObjectId.isValid(appointmentId)) {
+      return res.status(400).json({
+        success: false,
+        code: 400,
+        message: 'Invalid appointmentId format.',
+      });
+    }
+
+    const { notification, isDuplicate } = await notificationService.createOrGetNotification({
+      recipientId: String(recipientId),
+      recipientRole,
+      appointmentId,
+      type,
+      title,
+      message,
+      details,
+      deduplicationKey: String(deduplicationKey),
+    });
+
+    if (!isDuplicate) {
+      await notificationService.deliverNotification(notification);
+    }
+
+    return res.status(isDuplicate ? 200 : 201).json({
+      success: true,
+      isDuplicate,
+      data: notification,
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
 module.exports = {
   getNotifications,
   markAsRead,
@@ -212,4 +267,5 @@ module.exports = {
   clearAllNotifications,
   triggerReminderScan,
   getAppointmentNotifications,
+  createInternalNotification,
 };

@@ -44,10 +44,42 @@ const appointmentSchema = new mongoose.Schema(
     status: {
       type: String,
       enum: {
-        values: ['scheduled', 'completed', 'cancelled'],
-        message: 'Status must be scheduled, completed, or cancelled',
+        values: ['scheduled', 'in_progress', 'completed', 'cancelled', 'no_show'],
+        message: 'Status must be scheduled, in_progress, completed, cancelled, or no_show',
       },
       default: 'scheduled',
+    },
+    consultationId: {
+      type: String,
+      trim: true,
+      default: null,
+    },
+    checkedInAt: {
+      type: Date,
+      default: null,
+    },
+    checkedInBy: {
+      type: String,
+      trim: true,
+      default: null,
+    },
+    completedAt: {
+      type: Date,
+      default: null,
+    },
+    completedBy: {
+      type: String,
+      trim: true,
+      default: null,
+    },
+    noShowAt: {
+      type: Date,
+      default: null,
+    },
+    noShowBy: {
+      type: String,
+      trim: true,
+      default: null,
     },
     paymentStatus: {
       type: String,
@@ -138,7 +170,7 @@ appointmentSchema.index(
 // Concurrency control: prevent duplicate active bookings for the same doctor at the same datetime
 appointmentSchema.index(
   { doctorId: 1, date: 1 },
-  { unique: true, partialFilterExpression: { status: 'scheduled' } }
+  { unique: true, partialFilterExpression: { status: { $in: ['scheduled', 'in_progress'] } } }
 );
 
 const Appointment = mongoose.model('Appointment', appointmentSchema);

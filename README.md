@@ -10,6 +10,7 @@ MediLink is a microservices-based hospital appointment booking platform built wi
 | Hospital Service | `services/hospital-service` | `5002` | `hospital-db` |
 | Appointment Service | `services/appointment-service` | `5003` | `appointment-db` |
 | Payment Service | `services/payment-service` | `5004` | `payment-db` |
+| Consultation Service | `services/consultation-service` | `5005` | `consultation-db` |
 | Web App | `apps/web-app` | `3000` | — |
 
 ## Quick Start
@@ -37,4 +38,5 @@ npm run dev
 npm run test:hospital
 npm run test:appointment
 npm run test:payment
+npm run test:consultation
 ```

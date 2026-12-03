@@ -1,12 +1,13 @@
 import React from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useNavigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
-import { Activity, LogOut, User as UserIcon } from 'lucide-react';
+import { Activity, LogOut, User as UserIcon, FileText, Calendar } from 'lucide-react';
 import NotificationBell from './NotificationBell';
 
 export default function Navbar() {
   const { user, logout } = useAuth();
   const navigate = useNavigate();
+  const location = useLocation();
 
   const handleLogout = async () => {
     await logout();
@@ -40,7 +41,34 @@ export default function Navbar() {
           <span>MediLink</span>
         </Link>
 
-        <div className="nav-user-section" style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
+        <div className="nav-user-section" style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', flexWrap: 'wrap' }}>
+          {user.role === 'patient' && (
+            <>
+              <Link
+                to="/patient"
+                className={`btn btn-sm ${location.pathname === '/patient' ? 'btn-outline-primary' : 'btn-secondary'}`}
+              >
+                <Calendar size={14} />
+                <span>Book &amp; Visits</span>
+              </Link>
+              <Link
+                to="/patient/medical-records"
+                className={`btn btn-sm ${location.pathname.startsWith('/patient/medical-records') ? 'btn-outline-primary' : 'btn-secondary'}`}
+              >
+                <FileText size={14} />
+                <span>My Medical Records</span>
+              </Link>
+            </>
+          )}
+          {user.role === 'doctor' && (
+            <Link
+              to="/doctor"
+              className={`btn btn-sm ${location.pathname === '/doctor' ? 'btn-outline-primary' : 'btn-secondary'}`}
+            >
+              <Calendar size={14} />
+              <span>Appointments</span>
+            </Link>
+          )}
           <NotificationBell />
 
           <div className="user-profile-tag">

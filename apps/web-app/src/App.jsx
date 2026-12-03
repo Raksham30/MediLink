@@ -7,7 +7,10 @@ import AuthPage from './pages/AuthPage';
 import AdminDashboard from './pages/AdminDashboard';
 import HospitalDetail from './pages/HospitalDetail';
 import DoctorDashboard from './pages/DoctorDashboard';
+import ConsultationWorkspace from './pages/ConsultationWorkspace';
 import PatientDashboard from './pages/PatientDashboard';
+import MedicalRecordsPage from './pages/MedicalRecordsPage';
+import MedicalRecordDetailsPage from './pages/MedicalRecordDetailsPage';
 import CheckoutPage from './pages/CheckoutPage';
 
 function RootRedirect() {
@@ -64,7 +67,7 @@ export default function App() {
             }
           />
 
-          {/* Doctor Protected Route */}
+          {/* Doctor Protected Routes */}
           <Route
             path="/doctor"
             element={
@@ -73,13 +76,37 @@ export default function App() {
               </ProtectedRoute>
             }
           />
+          <Route
+            path="/doctor/appointments/:appointmentId/consultation"
+            element={
+              <ProtectedRoute allowedRoles={['doctor']}>
+                <ConsultationWorkspace />
+              </ProtectedRoute>
+            }
+          />
 
-          {/* Patient Protected Route */}
+          {/* Patient Protected Routes */}
           <Route
             path="/patient"
             element={
               <ProtectedRoute allowedRoles={['patient']}>
                 <PatientDashboard />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/patient/medical-records"
+            element={
+              <ProtectedRoute allowedRoles={['patient']}>
+                <MedicalRecordsPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/patient/medical-records/:consultationId"
+            element={
+              <ProtectedRoute allowedRoles={['patient']}>
+                <MedicalRecordDetailsPage />
               </ProtectedRoute>
             }
           />

@@ -5,6 +5,8 @@ const morgan = require('morgan');
 const appointmentRoutes = require('./routes/appointmentRoutes');
 const internalRoutes = require('./routes/internalRoutes');
 const notificationRoutes = require('./routes/notificationRoutes');
+const { createInternalNotification } = require('./controllers/notificationController');
+const { verifyInternalService } = require('./middleware/auth');
 
 const app = express();
 
@@ -36,6 +38,7 @@ app.get('/health', (req, res) => {
 // ── API routes ──────────────────────────────────────────────
 app.use('/api/appointments', appointmentRoutes);
 app.use('/internal/appointments', internalRoutes);
+app.post('/internal/notifications/create', verifyInternalService, createInternalNotification);
 app.use('/api/notifications', notificationRoutes);
 
 // ── 404 handler ─────────────────────────────────────────────

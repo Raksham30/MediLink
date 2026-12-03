@@ -1,6 +1,8 @@
 const express = require('express');
 const {
   createAppointment,
+  checkInAppointment,
+  markAppointmentNoShow,
   getAppointmentsByDoctor,
   getAppointmentsByPatient,
   cancelAppointment,
@@ -33,7 +35,9 @@ router.post('/', strictAuthenticate, createAppointment);
 router.get('/doctor/:doctorId', getAppointmentsByDoctor);
 router.get('/patient/:patientId', getAppointmentsByPatient);
 
-// ── Appointment Cancellation & Single Appointment Details ────
+// ── Appointment Lifecycle, Cancellation & Details ────────────
+router.post('/:appointmentId/check-in', strictAuthenticate, checkInAppointment);
+router.post('/:appointmentId/no-show', strictAuthenticate, markAppointmentNoShow);
 router.post('/:id/cancel', strictAuthenticate, cancelAppointment);
 router.patch('/:id/cancel', strictAuthenticate, cancelAppointment);
 router.get('/:id/cancellation-event', getCancellationEvent);

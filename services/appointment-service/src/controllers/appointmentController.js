@@ -3,6 +3,7 @@ const Appointment = require('../models/Appointment');
 const SlotHold = require('../models/SlotHold');
 const notificationService = require('../services/notificationService');
 const hospitalClient = require('../services/hospitalClient');
+const consultationClient = require('../services/consultationClient');
 
 /**
  * POST /api/appointments
@@ -957,10 +958,442 @@ const listCancellationEvents = async (req, res, next) => {
   }
 };
 
+/**
+ * POST /api/appointments/:appointmentId/check-in
+ * Authenticated assigned doctor starts or resumes a consultation for an eligible appointment.
+ * Idempotent: repeated check-ins return the existing consultationId.
+ */
+const checkInAppointment = async (req, res, next) => {
+  try {
+    const { appointmentId } = req.params;
+    const user = req.user;
+
+    if (!user || user.role !== 'doctor') {
+      return res.status(403).json({
+        success: false,
+        code: 403,
+        message: 'Forbidden: Only assigned doctors can check in and start a consultation.',
+      });
+    }
+
+    if (!appointmentId || !mongoose.Types.ObjectId.isValid(appointmentId)) {
+      return res.status(400).json({
+        success: false,
+        code: 400,
+        message: 'Invalid appointment ID format.',
+      });
+    }
+
+    const appointment = await Appointment.findById(appointmentId);
+    if (!appointment) {
+      return res.status(404).json({
+        success: false,
+        code: 404,
+        message: 'Appointment not found.',
+      });
+    }
+
+    if (String(appointment.doctorId) !== String(user.userId)) {
+      return res.status(403).json({
+        success: false,
+        code: 403,
+        message: 'Forbidden: You are not the assigned doctor for this appointment.',
+      });
+    }
+
+    if (appointment.status === 'cancelled') {
+      return res.status(409).json({
+        success: false,
+        code: 'INVALID_STATUS_TRANSITION',
+        message: 'Cannot start consultation for a cancelled appointment.',
+      });
+    }
+
+    if (appointment.status === 'completed') {
+      return res.status(409).json({
+        success: false,
+        code: 'INVALID_STATUS_TRANSITION',
+        message: 'This appointment consultation has already been completed.',
+      });
+    }
+
+    if (appointment.status === 'no_show') {
+      return res.status(409).json({
+        success: false,
+        code: 'INVALID_STATUS_TRANSITION',
+        message: 'Cannot start consultation for an appointment marked as no-show.',
+      });
+    }
+
+    if (appointment.amount > 0 && appointment.paymentStatus !== 'paid') {
+      return res.status(402).json({
+        success: false,
+        code: 'PAYMENT_REQUIRED',
+        message: 'Cannot start consultation: appointment payment has not been completed.',
+      });
+    }
+
+    const now = new Date();
+    const apptStart = new Date(appointment.date);
+    const slotDurationMs = 30 * 60 * 1000;
+    const apptEnd = new Date(apptStart.getTime() + slotDurationMs);
+
+    // Idempotent resume if already in_progress
+    if (appointment.status === 'in_progress' && appointment.consultationId) {
+      return res.status(200).json({
+        success: true,
+        alreadyStarted: true,
+        message: 'Consultation is already in progress.',
+        data: {
+          appointment,
+          consultationId: appointment.consultationId,
+        },
+      });
+    }
+
+    const earlyMinutes = parseInt(process.env.CONSULTATION_CHECKIN_EARLY_MINUTES, 10) || 0;
+    const graceMinutes =
+      process.env.CONSULTATION_CHECKIN_GRACE_MINUTES !== undefined
+        ? parseInt(process.env.CONSULTATION_CHECKIN_GRACE_MINUTES, 10)
+        : 60;
+
+    const earliestMs = apptStart.getTime() - earlyMinutes * 60 * 1000;
+    const latestMs = apptEnd.getTime() + graceMinutes * 60 * 1000;
+
+    if (now.getTime() < earliestMs) {
+      return res.status(400).json({
+        success: false,
+        code: 'CHECKIN_TOO_EARLY',
+        message: 'Consultation cannot be started before the scheduled appointment time.',
+      });
+    }
+
+    if (now.getTime() > latestMs) {
+      return res.status(400).json({
+        success: false,
+        code: 'CHECKIN_WINDOW_EXPIRED',
+        message: 'The check-in grace window for this appointment has expired.',
+      });
+    }
+
+    // Create or retrieve draft consultation in Consultation Service (idempotent on appointmentId)
+    const consultation = await consultationClient.initializeConsultation({
+      appointmentId: appointment._id.toString(),
+      patientId: appointment.patientId,
+      doctorId: appointment.doctorId,
+      hospitalId: appointment.hospitalId,
+      categoryId: appointment.categoryId || '',
+      appointmentSnapshot: {
+        patientName: appointment.patientName || 'Patient',
+        categoryName: appointment.categoryId || 'General Medicine',
+        appointmentStartAt: apptStart.toISOString(),
+        appointmentEndAt: apptEnd.toISOString(),
+      },
+    });
+
+    const consultationId = String(consultation._id || consultation.consultationId);
+
+    const updated = await Appointment.findOneAndUpdate(
+      {
+        _id: appointment._id,
+        status: { $in: ['scheduled', 'in_progress'] },
+      },
+      {
+        $set: {
+          status: 'in_progress',
+          consultationId,
+          checkedInAt: appointment.checkedInAt || now,
+          checkedInBy: appointment.checkedInBy || String(user.userId),
+        },
+      },
+      { new: true }
+    );
+
+    if (!updated) {
+      return res.status(409).json({
+        success: false,
+        code: 'CONCURRENT_STATE_CHANGE',
+        message: 'Appointment status changed concurrently and could not start consultation.',
+      });
+    }
+
+    return res.status(200).json({
+      success: true,
+      alreadyStarted: false,
+      message: 'Doctor check-in successful. Consultation started.',
+      data: {
+        appointment: updated,
+        consultationId,
+      },
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+/**
+ * POST /api/appointments/:appointmentId/no-show
+ * Marks an eligible past scheduled appointment as no_show.
+ */
+const markAppointmentNoShow = async (req, res, next) => {
+  try {
+    const { appointmentId } = req.params;
+    const user = req.user;
+
+    if (!user || (user.role !== 'doctor' && user.role !== 'admin')) {
+      return res.status(403).json({
+        success: false,
+        code: 403,
+        message: 'Forbidden: Only assigned doctors or admins can mark an appointment as no-show.',
+      });
+    }
+
+    if (!appointmentId || !mongoose.Types.ObjectId.isValid(appointmentId)) {
+      return res.status(400).json({
+        success: false,
+        code: 400,
+        message: 'Invalid appointment ID format.',
+      });
+    }
+
+    const appointment = await Appointment.findById(appointmentId);
+    if (!appointment) {
+      return res.status(404).json({
+        success: false,
+        code: 404,
+        message: 'Appointment not found.',
+      });
+    }
+
+    if (user.role === 'doctor' && String(appointment.doctorId) !== String(user.userId)) {
+      return res.status(403).json({
+        success: false,
+        code: 403,
+        message: 'Forbidden: You are not the assigned doctor for this appointment.',
+      });
+    }
+
+    if (appointment.status !== 'scheduled') {
+      return res.status(409).json({
+        success: false,
+        code: 'INVALID_STATUS_TRANSITION',
+        message: `Cannot mark appointment with status "${appointment.status}" as no-show.`,
+      });
+    }
+
+    const now = new Date();
+    if (now.getTime() < new Date(appointment.date).getTime()) {
+      return res.status(400).json({
+        success: false,
+        code: 'APPOINTMENT_IN_FUTURE',
+        message: 'Cannot mark a future appointment as no-show.',
+      });
+    }
+
+    const updated = await Appointment.findOneAndUpdate(
+      { _id: appointment._id, status: 'scheduled' },
+      {
+        $set: {
+          status: 'no_show',
+          noShowAt: now,
+          noShowBy: String(user.userId),
+        },
+      },
+      { new: true }
+    );
+
+    if (!updated) {
+      return res.status(409).json({
+        success: false,
+        code: 'CONCURRENT_STATE_CHANGE',
+        message: 'Appointment status changed concurrently.',
+      });
+    }
+
+    return res.status(200).json({
+      success: true,
+      message: 'Appointment marked as no-show.',
+      data: updated,
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+/**
+ * GET /internal/appointments/:appointmentId/consultation-context
+ */
+const getConsultationContextInternal = async (req, res, next) => {
+  try {
+    const { appointmentId } = req.params;
+    if (!appointmentId || !mongoose.Types.ObjectId.isValid(appointmentId)) {
+      return res.status(400).json({
+        success: false,
+        code: 400,
+        message: 'Invalid appointment ID format.',
+      });
+    }
+
+    const appointment = await Appointment.findById(appointmentId).lean();
+    if (!appointment) {
+      return res.status(404).json({
+        success: false,
+        code: 404,
+        message: 'Appointment not found.',
+      });
+    }
+
+    return res.status(200).json({
+      success: true,
+      data: appointment,
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+/**
+ * POST /internal/appointments/:appointmentId/consultation-started
+ */
+const consultationStartedInternal = async (req, res, next) => {
+  try {
+    const { appointmentId } = req.params;
+    const { consultationId, doctorId } = req.body || {};
+
+    if (!appointmentId || !mongoose.Types.ObjectId.isValid(appointmentId) || !consultationId) {
+      return res.status(400).json({
+        success: false,
+        code: 400,
+        message: 'Valid appointmentId and consultationId are required.',
+      });
+    }
+
+    const existing = await Appointment.findById(appointmentId);
+    if (!existing) {
+      return res.status(404).json({ success: false, code: 404, message: 'Appointment not found.' });
+    }
+
+    if (existing.status === 'cancelled' || existing.status === 'no_show' || existing.status === 'completed') {
+      return res.status(409).json({
+        success: false,
+        code: 'INVALID_STATUS_TRANSITION',
+        message: `Cannot start consultation for appointment in status "${existing.status}".`,
+      });
+    }
+
+    const updated = await Appointment.findOneAndUpdate(
+      { _id: appointmentId, status: { $in: ['scheduled', 'in_progress'] } },
+      {
+        $set: {
+          status: 'in_progress',
+          consultationId: String(consultationId),
+          checkedInAt: existing.checkedInAt || new Date(),
+          checkedInBy: existing.checkedInBy || (doctorId ? String(doctorId) : existing.doctorId),
+        },
+      },
+      { new: true }
+    );
+
+    return res.status(200).json({
+      success: true,
+      data: updated,
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+/**
+ * POST /internal/appointments/:appointmentId/consultation-completed
+ * Idempotently transitions an in_progress appointment to completed.
+ */
+const consultationCompletedInternal = async (req, res, next) => {
+  try {
+    const { appointmentId } = req.params;
+    const { consultationId, doctorId, completedAt } = req.body || {};
+
+    if (!appointmentId || !mongoose.Types.ObjectId.isValid(appointmentId)) {
+      return res.status(400).json({
+        success: false,
+        code: 400,
+        message: 'Invalid appointment ID format.',
+      });
+    }
+
+    const existing = await Appointment.findById(appointmentId);
+    if (!existing) {
+      return res.status(404).json({
+        success: false,
+        code: 404,
+        message: 'Appointment not found.',
+      });
+    }
+
+    if (existing.status === 'completed') {
+      return res.status(200).json({
+        success: true,
+        alreadyCompleted: true,
+        data: existing,
+      });
+    }
+
+    if (existing.status === 'cancelled' || existing.status === 'no_show') {
+      return res.status(409).json({
+        success: false,
+        code: 'INVALID_STATUS_TRANSITION',
+        message: `Cannot complete appointment with status "${existing.status}".`,
+      });
+    }
+
+    if (existing.amount > 0 && existing.paymentStatus !== 'paid') {
+      return res.status(402).json({
+        success: false,
+        code: 'PAYMENT_REQUIRED',
+        message: 'Cannot complete unpaid appointment.',
+      });
+    }
+
+    if (existing.status !== 'in_progress' && !existing.consultationId) {
+      return res.status(409).json({
+        success: false,
+        code: 'INVALID_STATUS_TRANSITION',
+        message: 'Appointment must be checked in (in_progress) before completion.',
+      });
+    }
+
+    const finalCompletedAt = completedAt ? new Date(completedAt) : new Date();
+    const updated = await Appointment.findOneAndUpdate(
+      { _id: appointmentId, status: { $in: ['in_progress', 'scheduled'] } },
+      {
+        $set: {
+          status: 'completed',
+          consultationId: consultationId ? String(consultationId) : existing.consultationId,
+          completedAt: finalCompletedAt,
+          completedBy: doctorId ? String(doctorId) : existing.doctorId,
+        },
+      },
+      { new: true }
+    );
+
+    return res.status(200).json({
+      success: true,
+      alreadyCompleted: false,
+      data: updated,
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
 module.exports = {
   createAppointment,
   getHoldInternal,
   confirmPaymentInternal,
+  checkInAppointment,
+  markAppointmentNoShow,
+  getConsultationContextInternal,
+  consultationStartedInternal,
+  consultationCompletedInternal,
   getAppointmentsByDoctor,
   getAppointmentsByPatient,
   cancelAppointment,

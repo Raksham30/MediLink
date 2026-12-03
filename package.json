@@ -3,17 +3,19 @@
   "version": "1.0.0",
   "description": "MediLink microservices platform",
   "scripts": {
-    "install:all": "npm --prefix services/auth-service install && npm --prefix services/hospital-service install && npm --prefix services/appointment-service install && npm --prefix services/payment-service install && npm --prefix apps/web-app install",
+    "install:all": "npm --prefix services/auth-service install && npm --prefix services/hospital-service install && npm --prefix services/appointment-service install && npm --prefix services/payment-service install && npm --prefix services/consultation-service install && npm --prefix apps/web-app install",
     "dev:auth": "npm --prefix services/auth-service run dev",
     "dev:hospital": "npm --prefix services/hospital-service run dev",
     "dev:appointment": "npm --prefix services/appointment-service run dev",
     "dev:payment": "npm --prefix services/payment-service run dev",
+    "dev:consultation": "npm --prefix services/consultation-service run dev",
     "dev:web": "npm --prefix apps/web-app run dev",
-    "dev": "concurrently -n auth,hospital,appointment,payment,web -c cyan,green,yellow,blue,magenta \"npm:dev:auth\" \"npm:dev:hospital\" \"npm:dev:appointment\" \"npm:dev:payment\" \"npm:dev:web\"",
-    "start": "concurrently -n auth,hospital,appointment,payment,web -c cyan,green,yellow,blue,magenta \"npm:dev:auth\" \"npm:dev:hospital\" \"npm:dev:appointment\" \"npm:dev:payment\" \"npm:dev:web\"",
+    "dev": "concurrently -n auth,hospital,appointment,payment,consultation,web -c cyan,green,yellow,blue,white,magenta \"npm:dev:auth\" \"npm:dev:hospital\" \"npm:dev:appointment\" \"npm:dev:payment\" \"npm:dev:consultation\" \"npm:dev:web\"",
+    "start": "concurrently -n auth,hospital,appointment,payment,consultation,web -c cyan,green,yellow,blue,white,magenta \"npm:dev:auth\" \"npm:dev:hospital\" \"npm:dev:appointment\" \"npm:dev:payment\" \"npm:dev:consultation\" \"npm:dev:web\"",
     "test:hospital": "npm --prefix services/hospital-service test",
     "test:appointment": "npm --prefix services/appointment-service test",
-    "test:payment": "npm --prefix services/payment-service test"
+    "test:payment": "npm --prefix services/payment-service test",
+    "test:consultation": "npm --prefix services/consultation-service test"
   },
   "devDependencies": {
     "concurrently": "^9.1.2"

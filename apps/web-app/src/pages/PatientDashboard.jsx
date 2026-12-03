@@ -173,6 +173,31 @@ export default function PatientDashboard() {
     fetchHospitals();
   }, []);
 
+  // Preselect hospital/category/doctor when navigating from "Book Follow-Up"
+  useEffect(() => {
+    const pre = location.state?.preselectFollowUp;
+    if (!pre || hospitals.length === 0) return;
+
+    const hosp = hospitals.find((h) => String(h._id) === String(pre.hospitalId));
+    if (!hosp) return;
+
+    const doc = (hosp.doctors || []).find((d) => String(d.doctorId) === String(pre.doctorId));
+    if (doc) {
+      const cat = doc.specialization || pre.categoryName || 'General Medicine';
+      setSelectedHospital(hosp);
+      setSelectedCategory(cat);
+      setSelectedDoctor(doc);
+      const today = getTodayDateString();
+      setSelectedDate(today);
+      setStep(STEP.BOOKING);
+      fetchSlots(doc.doctorId, today);
+    } else {
+      setSelectedHospital(hosp);
+      setStep(STEP.CATEGORIES);
+    }
+    window.history.replaceState({}, document.title);
+  }, [location.state?.preselectFollowUp, hospitals]);
+
   const fetchPaymentHistory = async () => {
     if (!user?.id || !accessToken) return;
     try {
