@@ -2,6 +2,7 @@ require('dotenv').config();
 const app = require('./app');
 const connectDB = require('./config/db');
 const seedHospital = require('./scripts/seedHospital');
+const migrateHospitalPricing = require('./scripts/migratePricing');
 
 const PORT = process.env.PORT || 5002;
 
@@ -48,6 +49,11 @@ const startServer = async () => {
   try {
     // Connect to MongoDB
     await connectDB();
+
+    // Idempotent pricing backfill for existing hospitals/categories/doctors
+    await migrateHospitalPricing().catch((migErr) => {
+      console.error('[migration] Startup pricing backfill failed:', migErr.message);
+    });
 
     if (shouldAutoSeed) {
       await runAutoSeed();

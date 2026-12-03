@@ -30,9 +30,11 @@ const Appointment = require('../src/models/Appointment');
 const SlotHold = require('../src/models/SlotHold');
 const Notification = require('../src/models/Notification');
 const notificationService = require('../src/services/notificationService');
+const hospitalClient = require('../src/services/hospitalClient');
 
 let server;
 let baseUrl;
+const originalResolvePricing = hospitalClient.resolveDoctorPricing;
 
 const JWT_SECRET =
   process.env.JWT_SECRET ||
@@ -56,6 +58,18 @@ const createToken = (userId, role) => {
 };
 
 before(async () => {
+  hospitalClient.resolveDoctorPricing = async ({ hospitalId, categoryId, doctorId }) => ({
+    hospitalId,
+    hospitalName: 'Notif Test Hospital',
+    categoryName: categoryId || 'Cardiology',
+    doctorId,
+    doctorName: 'Dr. Notif',
+    specialization: categoryId || 'Cardiology',
+    amount: 0,
+    currency: 'INR',
+    feeSource: 'hospital',
+  });
+
   const mongoUri = process.env.MONGO_URI || 'mongodb://localhost:27017/appointment-db';
   if (mongoose.connection.readyState === 0) {
     await mongoose.connect(mongoUri);
@@ -75,6 +89,7 @@ before(async () => {
 });
 
 after(async () => {
+  hospitalClient.resolveDoctorPricing = originalResolvePricing;
   try {
     const testIds = [
       TEST_DOCTOR_NOTIF_1,
@@ -109,12 +124,15 @@ describe('Notifications & Appointment Reminders Module', () => {
   let emmaBookingNotificationId;
 
   test('1. Hold Isolation: slot hold does NOT generate booking notifications', async () => {
+    const emmaToken = createToken(TEST_PATIENT_EMMA, 'patient');
     // 1. Emma holds a slot
     const holdRes = await fetch(`${baseUrl}/api/appointments/slots/hold`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${emmaToken}`,
+      },
       body: JSON.stringify({
-        patientId: TEST_PATIENT_EMMA,
         doctorId: TEST_DOCTOR_NOTIF_1,
         hospitalId: TEST_HOSPITAL_ID,
         date: TEST_SLOT_1,
@@ -133,12 +151,15 @@ describe('Notifications & Appointment Reminders Module', () => {
   });
 
   test('2. Booking Confirmation & Doctor Alert: booking creates notifications for patient and doctor', async () => {
+    const emmaToken = createToken(TEST_PATIENT_EMMA, 'patient');
     // Confirm booking for Emma
     const bookRes = await fetch(`${baseUrl}/api/appointments`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${emmaToken}`,
+      },
       body: JSON.stringify({
-        patientId: TEST_PATIENT_EMMA,
         patientName: 'Emma Watson',
         issueDescription: 'Routine cardiac checkup',
         doctorId: TEST_DOCTOR_NOTIF_1,
@@ -242,12 +263,15 @@ describe('Notifications & Appointment Reminders Module', () => {
   });
 
   test('5. Cancellation by Doctor: notifies Patient with exact cancellation reason', async () => {
+    const liamToken = createToken(TEST_PATIENT_LIAM, 'patient');
     // 1. Create a fresh appointment for Liam with Doctor 2
     const bookRes = await fetch(`${baseUrl}/api/appointments`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${liamToken}`,
+      },
       body: JSON.stringify({
-        patientId: TEST_PATIENT_LIAM,
         patientName: 'Liam Neeson',
         issueDescription: 'Orthopedic consultation',
         doctorId: TEST_DOCTOR_NOTIF_2,
@@ -362,11 +386,14 @@ describe('Notifications & Appointment Reminders Module', () => {
     };
 
     try {
+      const emmaToken = createToken(TEST_PATIENT_EMMA, 'patient');
       const bookRes = await fetch(`${baseUrl}/api/appointments`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${emmaToken}`,
+        },
         body: JSON.stringify({
-          patientId: TEST_PATIENT_EMMA,
           patientName: 'Emma Resilience Test',
           doctorId: TEST_DOCTOR_NOTIF_2,
           hospitalId: TEST_HOSPITAL_ID,

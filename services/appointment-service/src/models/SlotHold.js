@@ -1,5 +1,10 @@
 const mongoose = require('mongoose');
 
+const isSafeInteger = {
+  validator: (v) => Number.isSafeInteger(v),
+  message: 'Amount must be a safe integer in paise',
+};
+
 const slotHoldSchema = new mongoose.Schema(
   {
     doctorId: {
@@ -11,6 +16,11 @@ const slotHoldSchema = new mongoose.Schema(
       type: String,
       required: [true, 'Hospital ID is required'],
       trim: true,
+    },
+    categoryId: {
+      type: String,
+      trim: true,
+      default: '',
     },
     patientId: {
       type: String,
@@ -31,6 +41,27 @@ const slotHoldSchema = new mongoose.Schema(
       type: String,
       enum: ['unpaid', 'pending', 'paid', 'refunded'],
       default: 'pending',
+    },
+    amount: {
+      type: Number,
+      required: true,
+      min: [0, 'Consultation fee cannot be negative'],
+      default: 200,
+      validate: isSafeInteger,
+    },
+    currency: {
+      type: String,
+      default: 'INR',
+      enum: ['INR'],
+    },
+    feeSource: {
+      type: String,
+      enum: ['hospital', 'category', 'doctor'],
+      default: 'hospital',
+    },
+    priceLockedAt: {
+      type: Date,
+      default: Date.now,
     },
     date: {
       type: Date,

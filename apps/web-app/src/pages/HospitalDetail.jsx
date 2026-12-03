@@ -1,7 +1,16 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useState, useCallback } from 'react';
 import { useParams, useNavigate, Link } from 'react-router-dom';
+import { useAuth } from '../context/AuthContext';
 import Navbar from '../components/Navbar';
 import AddDoctorModal from '../components/AddDoctorModal';
+import { authFetch } from '../utils/api';
+import {
+  formatFeeDisplay,
+  formatINR,
+  getFeeSourceLabel,
+  paiseToRupeesInput,
+  rupeesToPaise,
+} from '../utils/currency';
 import {
   ArrowLeft,
   Building2,
@@ -14,6 +23,9 @@ import {
   AlertCircle,
   CheckCircle,
   Stethoscope,
+  IndianRupee,
+  RotateCcw,
+  CreditCard,
 } from 'lucide-react';
 import {
   BarChart,
@@ -27,12 +39,14 @@ import {
 } from 'recharts';
 
 const HOSPITAL_API_URL = import.meta.env.VITE_HOSPITAL_API_URL || 'http://localhost:5002';
+const PAYMENT_API_URL = import.meta.env.VITE_PAYMENT_API_URL || 'http://localhost:5004';
 
 const CHART_COLORS = ['#059669', '#10b981', '#34d399', '#0d9488', '#14b8a6', '#0284c7', '#6366f1'];
 
 export default function HospitalDetail() {
   const { hospitalId } = useParams();
   const navigate = useNavigate();
+  const { accessToken, refreshAccessToken } = useAuth();
 
   const [hospital, setHospital] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -43,6 +57,42 @@ export default function HospitalDetail() {
   const [isAddDoctorOpen, setIsAddDoctorOpen] = useState(false);
   const [deletingDoctorId, setDeletingDoctorId] = useState(null);
   const [selectedCategory, setSelectedCategory] = useState(null);
+
+  // Pricing editing state (all inputs in rupees, converted to paise at API boundary)
+  const [hospitalFeeInput, setHospitalFeeInput] = useState('2');
+  const [savingHospitalFee, setSavingHospitalFee] = useState(false);
+  const [categoryFeeInputs, setCategoryFeeInputs] = useState({});
+  const [savingCategoryKey, setSavingCategoryKey] = useState(null);
+  const [doctorFeeInputs, setDoctorFeeInputs] = useState({});
+  const [savingDoctorId, setSavingDoctorId] = useState(null);
+
+  // Hospital-scoped transactions
+  const [transactions, setTransactions] = useState([]);
+  const [txSummary, setTxSummary] = useState(null);
+  const [loadingTx, setLoadingTx] = useState(false);
+
+  const syncPricingInputs = (hosp) => {
+    if (!hosp) return;
+    setHospitalFeeInput(paiseToRupeesInput(hosp.defaultFee ?? 200));
+
+    const catInputs = {};
+    (hosp.categories || []).forEach((cat) => {
+      catInputs[cat.name] =
+        cat.defaultFee !== null && cat.defaultFee !== undefined
+          ? paiseToRupeesInput(cat.defaultFee)
+          : '';
+    });
+    setCategoryFeeInputs(catInputs);
+
+    const docInputs = {};
+    (hosp.doctors || []).forEach((doc) => {
+      docInputs[doc.doctorId] =
+        doc.consultationFee !== null && doc.consultationFee !== undefined
+          ? paiseToRupeesInput(doc.consultationFee)
+          : '';
+    });
+    setDoctorFeeInputs(docInputs);
+  };
 
   const fetchHospital = async () => {
     try {
@@ -56,6 +106,7 @@ export default function HospitalDetail() {
       }
 
       setHospital(data.data);
+      syncPricingInputs(data.data);
     } catch (err) {
       setError(err.message);
     } finally {
@@ -63,11 +114,34 @@ export default function HospitalDetail() {
     }
   };
 
+  const fetchHospitalTransactions = useCallback(async () => {
+    if (!hospitalId || !accessToken) return;
+    try {
+      setLoadingTx(true);
+      const res = await authFetch(
+        `${PAYMENT_API_URL}/api/payments/admin/transactions?hospitalId=${encodeURIComponent(
+          hospitalId
+        )}&limit=10`,
+        { method: 'GET' },
+        { accessToken, refreshAccessToken }
+      );
+      if (!res.ok) return;
+      const data = await res.json();
+      setTransactions(data.data || []);
+      setTxSummary(data.summary || null);
+    } catch {
+      // non-fatal if payment service is offline
+    } finally {
+      setLoadingTx(false);
+    }
+  }, [hospitalId, accessToken, refreshAccessToken]);
+
   useEffect(() => {
     if (hospitalId) {
       fetchHospital();
+      fetchHospitalTransactions();
     }
-  }, [hospitalId]);
+  }, [hospitalId, fetchHospitalTransactions]);
 
   // Handle Remove Doctor
   const handleRemoveDoctor = async (doctor) => {
@@ -107,7 +181,138 @@ export default function HospitalDetail() {
   // Callback when doctor is added from modal
   const handleDoctorAdded = (updatedHospital) => {
     setHospital(updatedHospital);
+    syncPricingInputs(updatedHospital);
     setActionSuccess('Doctor was successfully added and linked to this hospital.');
+  };
+
+  // Update Hospital Default Consultation Fee
+  const handleSaveHospitalFee = async (e) => {
+    e.preventDefault();
+    setActionSuccess(null);
+    setActionError(null);
+
+    const parsed = rupeesToPaise(hospitalFeeInput);
+    if (!parsed.valid) {
+      setActionError(parsed.message);
+      return;
+    }
+
+    try {
+      setSavingHospitalFee(true);
+      const res = await authFetch(
+        `${HOSPITAL_API_URL}/api/hospitals/${hospital._id}/pricing`,
+        {
+          method: 'PATCH',
+          body: JSON.stringify({ defaultFee: parsed.paise }),
+        },
+        { accessToken, refreshAccessToken }
+      );
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data.message || 'Failed to update hospital default fee.');
+      }
+      setHospital(data.data);
+      syncPricingInputs(data.data);
+      setActionSuccess(
+        `Hospital default consultation fee updated to ${formatINR(parsed.paise)}.`
+      );
+    } catch (err) {
+      setActionError(err.message);
+    } finally {
+      setSavingHospitalFee(false);
+    }
+  };
+
+  // Update or Reset Category Consultation Fee
+  const handleSaveCategoryFee = async (categoryName, resetToDefault = false) => {
+    setActionSuccess(null);
+    setActionError(null);
+
+    let payloadFee = null;
+    if (!resetToDefault) {
+      const parsed = rupeesToPaise(categoryFeeInputs[categoryName] ?? '');
+      if (!parsed.valid) {
+        setActionError(`${categoryName}: ${parsed.message}`);
+        return;
+      }
+      payloadFee = parsed.paise;
+    }
+
+    try {
+      setSavingCategoryKey(categoryName);
+      const res = await authFetch(
+        `${HOSPITAL_API_URL}/api/hospitals/${hospital._id}/categories/${encodeURIComponent(
+          categoryName
+        )}/pricing`,
+        {
+          method: 'PATCH',
+          body: JSON.stringify({ defaultFee: payloadFee }),
+        },
+        { accessToken, refreshAccessToken }
+      );
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data.message || 'Failed to update category fee.');
+      }
+      setHospital(data.data);
+      syncPricingInputs(data.data);
+      setActionSuccess(
+        resetToDefault
+          ? `${categoryName} reset to inherit hospital default.`
+          : `${categoryName} fee updated to ${formatINR(payloadFee)}.`
+      );
+    } catch (err) {
+      setActionError(err.message);
+    } finally {
+      setSavingCategoryKey(null);
+    }
+  };
+
+  // Update or Reset Doctor Consultation Fee
+  const handleSaveDoctorFee = async (doctor, resetToDefault = false) => {
+    setActionSuccess(null);
+    setActionError(null);
+
+    let payloadFee = null;
+    if (!resetToDefault) {
+      const parsed = rupeesToPaise(doctorFeeInputs[doctor.doctorId] ?? '');
+      if (!parsed.valid) {
+        setActionError(`${doctor.name}: ${parsed.message}`);
+        return;
+      }
+      payloadFee = parsed.paise;
+    }
+
+    const categoryName = doctor.specialization || 'General Medicine';
+
+    try {
+      setSavingDoctorId(doctor.doctorId);
+      const res = await authFetch(
+        `${HOSPITAL_API_URL}/api/hospitals/${hospital._id}/categories/${encodeURIComponent(
+          categoryName
+        )}/doctors/${encodeURIComponent(doctor.doctorId)}/pricing`,
+        {
+          method: 'PATCH',
+          body: JSON.stringify({ consultationFee: payloadFee }),
+        },
+        { accessToken, refreshAccessToken }
+      );
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data.message || 'Failed to update doctor fee.');
+      }
+      setHospital(data.data);
+      syncPricingInputs(data.data);
+      setActionSuccess(
+        resetToDefault
+          ? `${doctor.name} reset to inherit category/hospital fee.`
+          : `${doctor.name} consultation fee updated to ${formatINR(payloadFee)}.`
+      );
+    } catch (err) {
+      setActionError(err.message);
+    } finally {
+      setSavingDoctorId(null);
+    }
   };
 
   // Hospital-Scoped Analytics
@@ -348,6 +553,131 @@ export default function HospitalDetail() {
           </div>
         </div>
 
+        {/* Consultation Pricing Hierarchy Management */}
+        <div className="card" style={{ marginBottom: '2rem' }}>
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '1rem', marginBottom: '1.25rem', paddingBottom: '1rem', borderBottom: '1px solid var(--slate-200)' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '0.625rem' }}>
+              <div className="stat-icon-wrapper" style={{ width: '38px', height: '38px' }}>
+                <IndianRupee size={20} />
+              </div>
+              <div>
+                <h2 style={{ fontSize: '1.25rem', fontWeight: 700, color: 'var(--slate-900)', margin: 0 }}>
+                  Consultation Pricing Hierarchy
+                </h2>
+                <p style={{ fontSize: '0.8125rem', color: 'var(--slate-500)', margin: 0 }}>
+                  Doctor override &gt; Category override &gt; Hospital default (stored as integer paise)
+                </p>
+              </div>
+            </div>
+
+            <form
+              onSubmit={handleSaveHospitalFee}
+              style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}
+            >
+              <span className="badge active" style={{ textTransform: 'none' }}>
+                Hospital default: {formatFeeDisplay(hospital.defaultFee ?? 200)}
+              </span>
+              <input
+                type="number"
+                step="0.01"
+                min="0"
+                className="form-input"
+                style={{ width: '110px', padding: '0.375rem 0.625rem', fontSize: '0.875rem' }}
+                value={hospitalFeeInput}
+                onChange={(e) => setHospitalFeeInput(e.target.value)}
+                aria-label="Hospital default fee in rupees"
+              />
+              <button
+                type="submit"
+                className="btn btn-primary btn-sm"
+                disabled={savingHospitalFee}
+              >
+                {savingHospitalFee ? 'Saving...' : 'Save Default (₹)'}
+              </button>
+            </form>
+          </div>
+
+          <h3 style={{ fontSize: '0.9375rem', fontWeight: 700, color: 'var(--slate-800)', marginBottom: '0.75rem' }}>
+            Category Fee Overrides
+          </h3>
+          <div className="table-container">
+            <table className="data-table">
+              <thead>
+                <tr>
+                  <th>Category / Department</th>
+                  <th>Effective Fee</th>
+                  <th>Fee Source</th>
+                  <th>Custom Override (₹)</th>
+                  <th style={{ textAlign: 'right' }}>Actions</th>
+                </tr>
+              </thead>
+              <tbody>
+                {(hospital.categories || []).map((cat) => {
+                  const isCustom = cat.defaultFee !== null && cat.defaultFee !== undefined;
+                  const isBusy = savingCategoryKey === cat.name;
+                  return (
+                    <tr key={cat.name}>
+                      <td style={{ fontWeight: 600, color: 'var(--slate-900)' }}>{cat.name}</td>
+                      <td style={{ fontWeight: 700, color: 'var(--primary-700)' }}>
+                        {formatFeeDisplay(cat.effectiveFee)}
+                      </td>
+                      <td>
+                        <span
+                          className={`badge ${isCustom ? 'status-confirmed' : 'department'}`}
+                          style={{ textTransform: 'none' }}
+                        >
+                          {getFeeSourceLabel('category', cat.feeSource)}
+                        </span>
+                      </td>
+                      <td>
+                        <input
+                          type="number"
+                          step="0.01"
+                          min="0"
+                          className="form-input"
+                          style={{ width: '120px', padding: '0.35rem 0.6rem', fontSize: '0.8125rem' }}
+                          placeholder="Inherit"
+                          value={categoryFeeInputs[cat.name] ?? ''}
+                          onChange={(e) =>
+                            setCategoryFeeInputs((prev) => ({
+                              ...prev,
+                              [cat.name]: e.target.value,
+                            }))
+                          }
+                        />
+                      </td>
+                      <td style={{ textAlign: 'right' }}>
+                        <div style={{ display: 'inline-flex', gap: '0.4rem' }}>
+                          <button
+                            type="button"
+                            className="btn btn-outline-primary btn-sm"
+                            disabled={isBusy}
+                            onClick={() => handleSaveCategoryFee(cat.name, false)}
+                          >
+                            {isBusy ? 'Saving...' : 'Save'}
+                          </button>
+                          {isCustom && (
+                            <button
+                              type="button"
+                              className="btn btn-secondary btn-sm"
+                              disabled={isBusy}
+                              onClick={() => handleSaveCategoryFee(cat.name, true)}
+                              title="Reset to inherit hospital default"
+                            >
+                              <RotateCcw size={13} />
+                              <span>Reset</span>
+                            </button>
+                          )}
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        </div>
+
         {/* Doctor Management Section */}
         <div style={{ marginTop: '2.5rem' }}>
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '1rem', flexWrap: 'wrap', gap: '0.75rem' }}>
@@ -398,6 +728,10 @@ export default function HospitalDetail() {
                 .filter((dept) => (specMap[dept] || 0) > 0)
                 .map((dept) => {
                   const count = specMap[dept];
+                  const catObj = (hospital.categories || []).find(
+                    (c) => c.name?.toLowerCase() === dept.toLowerCase()
+                  );
+                  const catEffectiveFee = catObj ? catObj.effectiveFee : (hospital.defaultFee ?? 200);
                   return (
                     <div
                       key={dept}
@@ -409,6 +743,11 @@ export default function HospitalDetail() {
                       <div style={{ fontWeight: 700, color: 'var(--slate-900)' }}>{dept}</div>
                       <div style={{ fontSize: '0.8125rem', color: 'var(--slate-500)', marginTop: '0.25rem' }}>
                         {count} doctor{count !== 1 ? 's' : ''}
+                      </div>
+                      <div style={{ marginTop: '0.5rem' }}>
+                        <span className="badge doctor" style={{ fontSize: '0.75rem', textTransform: 'none' }}>
+                          {formatFeeDisplay(catEffectiveFee)}
+                        </span>
                       </div>
                     </div>
                   );
@@ -447,6 +786,8 @@ export default function HospitalDetail() {
                       <tr>
                         <th>Doctor Name</th>
                         <th>Specialization</th>
+                        <th>Effective Fee</th>
+                        <th>Custom Fee (₹)</th>
                         <th>Doctor Account ID</th>
                         <th style={{ textAlign: 'right' }}>Actions</th>
                       </tr>
@@ -454,55 +795,182 @@ export default function HospitalDetail() {
                     <tbody>
                       {doctors
                         .filter((d) => (d.specialization || 'General Medicine') === selectedCategory)
-                        .map((doctor) => (
-                          <tr key={doctor.doctorId}>
-                            <td style={{ fontWeight: 600, color: 'var(--slate-900)' }}>
-                              <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-                                <div style={{
-                                  width: '32px',
-                                  height: '32px',
-                                  borderRadius: '50%',
-                                  backgroundColor: 'var(--primary-100)',
-                                  color: 'var(--primary-800)',
-                                  display: 'flex',
-                                  alignItems: 'center',
-                                  justifyContent: 'center',
-                                  fontSize: '0.8125rem',
-                                  fontWeight: 700,
-                                }}>
-                                  {doctor.name ? doctor.name.charAt(0) : 'D'}
+                        .map((doctor) => {
+                          const hasCustomFee =
+                            doctor.consultationFee !== null && doctor.consultationFee !== undefined;
+                          const isSavingDoc = savingDoctorId === doctor.doctorId;
+                          return (
+                            <tr key={doctor.doctorId}>
+                              <td style={{ fontWeight: 600, color: 'var(--slate-900)' }}>
+                                <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                                  <div style={{
+                                    width: '32px',
+                                    height: '32px',
+                                    borderRadius: '50%',
+                                    backgroundColor: 'var(--primary-100)',
+                                    color: 'var(--primary-800)',
+                                    display: 'flex',
+                                    alignItems: 'center',
+                                    justifyContent: 'center',
+                                    fontSize: '0.8125rem',
+                                    fontWeight: 700,
+                                  }}>
+                                    {doctor.name ? doctor.name.charAt(0) : 'D'}
+                                  </div>
+                                  <span>{doctor.name}</span>
                                 </div>
-                                <span>{doctor.name}</span>
-                              </div>
-                            </td>
-                            <td>
-                              <span className="badge doctor" style={{ textTransform: 'none', fontWeight: 600 }}>
-                                {doctor.specialization}
-                              </span>
-                            </td>
-                            <td>
-                              <span className="code-chip">{doctor.doctorId}</span>
-                            </td>
-                            <td style={{ textAlign: 'right' }}>
-                              <button
-                                onClick={() => handleRemoveDoctor(doctor)}
-                                className="btn btn-danger btn-sm"
-                                disabled={deletingDoctorId === doctor.doctorId}
-                                title="Remove doctor from hospital"
-                              >
-                                <Trash2 size={14} />
-                                <span>
-                                  {deletingDoctorId === doctor.doctorId ? 'Removing...' : 'Remove'}
+                              </td>
+                              <td>
+                                <span className="badge doctor" style={{ textTransform: 'none', fontWeight: 600 }}>
+                                  {doctor.specialization}
                                 </span>
-                              </button>
-                            </td>
-                          </tr>
-                        ))}
+                              </td>
+                              <td>
+                                <div style={{ fontWeight: 700, color: 'var(--primary-700)' }}>
+                                  {formatFeeDisplay(doctor.effectiveFee ?? hospital.defaultFee ?? 200)}
+                                </div>
+                                <div style={{ fontSize: '0.75rem', color: 'var(--slate-500)' }}>
+                                  {getFeeSourceLabel('doctor', doctor.feeSource)}
+                                </div>
+                              </td>
+                              <td>
+                                <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
+                                  <input
+                                    type="number"
+                                    step="0.01"
+                                    min="0"
+                                    className="form-input"
+                                    style={{ width: '100px', padding: '0.3rem 0.5rem', fontSize: '0.8125rem' }}
+                                    placeholder="Inherit"
+                                    value={doctorFeeInputs[doctor.doctorId] ?? ''}
+                                    onChange={(e) =>
+                                      setDoctorFeeInputs((prev) => ({
+                                        ...prev,
+                                        [doctor.doctorId]: e.target.value,
+                                      }))
+                                    }
+                                  />
+                                  <button
+                                    type="button"
+                                    className="btn btn-outline-primary btn-sm"
+                                    disabled={isSavingDoc}
+                                    onClick={() => handleSaveDoctorFee(doctor, false)}
+                                  >
+                                    {isSavingDoc ? '...' : 'Save'}
+                                  </button>
+                                  {hasCustomFee && (
+                                    <button
+                                      type="button"
+                                      className="btn btn-secondary btn-sm"
+                                      disabled={isSavingDoc}
+                                      onClick={() => handleSaveDoctorFee(doctor, true)}
+                                      title="Reset to inherit category/hospital fee"
+                                    >
+                                      <RotateCcw size={13} />
+                                    </button>
+                                  )}
+                                </div>
+                              </td>
+                              <td>
+                                <span className="code-chip">{doctor.doctorId}</span>
+                              </td>
+                              <td style={{ textAlign: 'right' }}>
+                                <button
+                                  onClick={() => handleRemoveDoctor(doctor)}
+                                  className="btn btn-danger btn-sm"
+                                  disabled={deletingDoctorId === doctor.doctorId}
+                                  title="Remove doctor from hospital"
+                                >
+                                  <Trash2 size={14} />
+                                  <span>
+                                    {deletingDoctorId === doctor.doctorId ? 'Removing...' : 'Remove'}
+                                  </span>
+                                </button>
+                              </td>
+                            </tr>
+                          );
+                        })}
                     </tbody>
                   </table>
                 </div>
               )}
             </>
+          )}
+        </div>
+
+        {/* Hospital Payment Transactions Section */}
+        <div className="card" style={{ marginTop: '2.5rem' }}>
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '1rem', marginBottom: '1rem' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '0.625rem' }}>
+              <div className="stat-icon-wrapper" style={{ width: '38px', height: '38px' }}>
+                <CreditCard size={20} />
+              </div>
+              <div>
+                <h2 style={{ fontSize: '1.25rem', fontWeight: 700, color: 'var(--slate-900)', margin: 0 }}>
+                  Facility Payment Transactions
+                </h2>
+                <p style={{ fontSize: '0.8125rem', color: 'var(--slate-500)', margin: 0 }}>
+                  Collected into MediLink Razorpay account (tracked per hospital for future settlements)
+                </p>
+              </div>
+            </div>
+            {txSummary && (
+              <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
+                <span className="badge status-confirmed" style={{ textTransform: 'none' }}>
+                  Captured: {formatINR(txSummary.totalCapturedAmount)}
+                </span>
+                <span className="badge status-pending" style={{ textTransform: 'none' }}>
+                  Unsettled: {formatINR(txSummary.totalUnsettledAmount)}
+                </span>
+              </div>
+            )}
+          </div>
+
+          {loadingTx ? (
+            <p style={{ color: 'var(--slate-500)' }}>Loading transactions...</p>
+          ) : transactions.length === 0 ? (
+            <p style={{ color: 'var(--slate-500)', margin: 0 }}>
+              No payment transactions recorded for {hospital.name} yet.
+            </p>
+          ) : (
+            <div className="table-container">
+              <table className="data-table">
+                <thead>
+                  <tr>
+                    <th>Reference</th>
+                    <th>Doctor</th>
+                    <th>Appointment Date</th>
+                    <th>Amount</th>
+                    <th>Payment</th>
+                    <th>Booking</th>
+                    <th>Settlement</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {transactions.map((tx) => (
+                    <tr key={tx.paymentId}>
+                      <td>
+                        <span className="code-chip" style={{ fontSize: '0.75rem' }}>
+                          {tx.razorpayPaymentId || tx.razorpayOrderId || tx.paymentId?.slice(-10)}
+                        </span>
+                      </td>
+                      <td>{tx.doctorName || tx.doctorId}</td>
+                      <td>
+                        {tx.appointmentDate ? new Date(tx.appointmentDate).toLocaleString() : '—'}
+                      </td>
+                      <td style={{ fontWeight: 700 }}>{formatINR(tx.amount)}</td>
+                      <td>
+                        <span className={`badge ${tx.status === 'captured' ? 'status-confirmed' : tx.status === 'failed' ? 'status-cancelled' : 'status-pending'}`}>
+                          {tx.status}
+                        </span>
+                      </td>
+                      <td>{tx.bookingStatus}</td>
+                      <td>{tx.settlementStatus}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
           )}
         </div>
       </main>

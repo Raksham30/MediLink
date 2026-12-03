@@ -1,5 +1,6 @@
 const Appointment = require('../models/Appointment');
 const SlotHold = require('../models/SlotHold');
+const hospitalClient = require('../services/hospitalClient');
 
 // Standard clinical consultation slot times (30-minute intervals)
 const STANDARD_SLOT_TIMES = [
@@ -18,9 +19,6 @@ const STANDARD_SLOT_TIMES = [
   '16:30',
 ];
 
-/**
- * Format a Date object into "09:00 AM" display string.
- */
 const formatTimeDisplay = (date) => {
   return date.toLocaleTimeString('en-US', {
     hour: '2-digit',
@@ -30,14 +28,10 @@ const formatTimeDisplay = (date) => {
   });
 };
 
-/**
- * Helper to build slot date-time objects for a given calendar date string (YYYY-MM-DD).
- */
 const generateDaySlots = (dateStr) => {
   const [year, month, day] = dateStr.split('-').map(Number);
   return STANDARD_SLOT_TIMES.map((timeStr) => {
     const [hours, minutes] = timeStr.split(':').map(Number);
-    // Create consistent UTC datetime for slot
     const slotDate = new Date(Date.UTC(year, month - 1, day, hours, minutes, 0, 0));
     return {
       time: formatTimeDisplay(slotDate),
@@ -50,13 +44,6 @@ const generateDaySlots = (dateStr) => {
 
 /**
  * GET /api/appointments/slots
- * Returns all slots for a doctor on a given date with availability status:
- * 'available' | 'held' | 'booked' | 'past'
- *
- * Query params:
- *   doctorId (required)
- *   date (required, YYYY-MM-DD or ISO string)
- *   patientId (optional, identifies if hold belongs to requesting patient)
  */
 const getAvailableSlots = async (req, res, next) => {
   try {
@@ -78,7 +65,6 @@ const getAvailableSlots = async (req, res, next) => {
       });
     }
 
-    // Normalize date string to YYYY-MM-DD
     let dateStr = date;
     if (date.includes('T')) {
       dateStr = date.split('T')[0];
@@ -109,14 +95,12 @@ const getAvailableSlots = async (req, res, next) => {
 
     const now = new Date();
 
-    // 1. Fetch all active appointments for this doctor on this day
     const appointments = await Appointment.find({
       doctorId,
       date: { $gte: startOfDay, $lte: endOfDay },
       status: { $ne: 'cancelled' },
     }).lean();
 
-    // 2. Fetch all active holds for this doctor on this day
     const holds = await SlotHold.find({
       doctorId,
       date: { $gte: startOfDay, $lte: endOfDay },
@@ -124,18 +108,15 @@ const getAvailableSlots = async (req, res, next) => {
       expiresAt: { $gt: now },
     }).lean();
 
-    // Map booked datetimes (in ms) for instant O(1) lookup
     const bookedTimeMap = new Set(
       appointments.map((a) => new Date(a.date).getTime())
     );
 
-    // Map active holds by datetime (in ms)
     const holdMap = new Map();
     for (const h of holds) {
       holdMap.set(new Date(h.date).getTime(), h);
     }
 
-    // Determine status for each slot
     const slots = daySlots.map((slot) => {
       const slotTimeMs = slot.dateObj.getTime();
 
@@ -143,6 +124,7 @@ const getAvailableSlots = async (req, res, next) => {
       let isHeldByMe = false;
       let holdId = null;
       let holdExpiresAt = null;
+      let holdDetails = null;
 
       if (bookedTimeMap.has(slotTimeMs)) {
         status = 'booked';
@@ -153,21 +135,34 @@ const getAvailableSlots = async (req, res, next) => {
         holdExpiresAt = hold.expiresAt;
         if (patientId && hold.patientId === patientId) {
           isHeldByMe = true;
+          holdDetails = {
+            amount: hold.amount,
+            currency: hold.currency || 'INR',
+            feeSource: hold.feeSource || 'hospital',
+            priceLockedAt: hold.priceLockedAt,
+            categoryId: hold.categoryId || '',
+            patientName: hold.patientName || '',
+            issueDescription: hold.issueDescription || '',
+          };
         }
       } else {
-        // Compare slot calendar date and rawTime with current time in client's local timezone
-        const clientTzOffset = req.query.timezoneOffset !== undefined ? Number(req.query.timezoneOffset) : now.getTimezoneOffset();
-        // Client's current local date and time
+        const clientTzOffset =
+          req.query.timezoneOffset !== undefined
+            ? Number(req.query.timezoneOffset)
+            : now.getTimezoneOffset();
         const clientNow = new Date(now.getTime() - clientTzOffset * 60000);
         const clientTodayStr = clientNow.toISOString().split('T')[0];
-        
+
         if (dateStr < clientTodayStr) {
           status = 'past';
         } else if (dateStr === clientTodayStr) {
           const clientHour = clientNow.getUTCHours();
           const clientMinute = clientNow.getUTCMinutes();
           const [slotHour, slotMinute] = slot.rawTime.split(':').map(Number);
-          if (slotHour < clientHour || (slotHour === clientHour && slotMinute <= clientMinute)) {
+          if (
+            slotHour < clientHour ||
+            (slotHour === clientHour && slotMinute <= clientMinute)
+          ) {
             status = 'past';
           }
         }
@@ -181,10 +176,10 @@ const getAvailableSlots = async (req, res, next) => {
         isHeldByMe,
         holdId,
         holdExpiresAt,
+        ...(holdDetails ? { holdDetails } : {}),
       };
     });
 
-    // Exclude unbooked slots that have already passed (keep booked/held, remove unbooked past slots)
     const activeSlots = slots.filter((slot) => slot.status !== 'past');
 
     res.status(200).json({
@@ -202,26 +197,35 @@ const getAvailableSlots = async (req, res, next) => {
 
 /**
  * POST /api/appointments/slots/hold
- * Places a 5-minute temporary hold on a slot for a patient.
- *
- * Body: { patientId, doctorId, hospitalId, date }
+ * Authenticated patient endpoint: places a 10-minute temporary hold and locks
+ * the resolved consultation fee snapshot on the hold record.
  */
 const holdSlot = async (req, res, next) => {
   try {
+    const patientId = req.user.userId;
     const {
-      patientId,
+      patientId: bodyPatientId,
       doctorId,
       hospitalId,
+      categoryId,
       date,
       patientName,
       issueDescription,
-    } = req.body;
+    } = req.body || {};
 
-    if (!patientId || !doctorId || !hospitalId || !date) {
+    if (bodyPatientId && String(bodyPatientId) !== String(patientId)) {
+      return res.status(403).json({
+        success: false,
+        code: 403,
+        message: 'Forbidden: Cannot place a slot hold on behalf of another user.',
+      });
+    }
+
+    if (!doctorId || !hospitalId || !date) {
       return res.status(400).json({
         success: false,
         code: 400,
-        message: 'patientId, doctorId, hospitalId, and date are all required',
+        message: 'doctorId, hospitalId, and date are all required',
       });
     }
 
@@ -236,7 +240,6 @@ const holdSlot = async (req, res, next) => {
 
     const now = new Date();
 
-    // Validate slot is not in the past
     if (parsedDate.getTime() <= now.getTime()) {
       return res.status(400).json({
         success: false,
@@ -260,7 +263,7 @@ const holdSlot = async (req, res, next) => {
       });
     }
 
-    // 2. Check if the slot is currently held by another patient
+    // 2. Check existing active hold on this slot
     const activeHold = await SlotHold.findOne({
       doctorId,
       date: parsedDate,
@@ -281,34 +284,78 @@ const holdSlot = async (req, res, next) => {
       });
     }
 
-    // 3. 10-minute hold expiry
+    // If the same patient already has a valid active hold, preserve the locked price snapshot
+    if (activeHold && activeHold.patientId === patientId) {
+      const secondsRemaining = Math.max(
+        0,
+        Math.ceil((activeHold.expiresAt.getTime() - now.getTime()) / 1000)
+      );
+      return res.status(200).json({
+        success: true,
+        message: 'Existing slot hold retrieved with locked consultation fee',
+        data: {
+          holdId: activeHold._id,
+          doctorId: activeHold.doctorId,
+          hospitalId: activeHold.hospitalId,
+          categoryId: activeHold.categoryId || '',
+          patientId: activeHold.patientId,
+          patientName: activeHold.patientName || '',
+          issueDescription: activeHold.issueDescription || '',
+          date: activeHold.date,
+          expiresAt: activeHold.expiresAt,
+          expiresInSeconds: secondsRemaining,
+          amount: activeHold.amount,
+          currency: activeHold.currency || 'INR',
+          feeSource: activeHold.feeSource || 'hospital',
+          priceLockedAt: activeHold.priceLockedAt,
+        },
+      });
+    }
+
+    // 3. Resolve authoritative consultation fee from Hospital Service (never trust frontend amounts)
+    const pricing = await hospitalClient.resolveDoctorPricing({
+      hospitalId,
+      categoryId,
+      doctorId,
+    });
+
     const HOLD_DURATION_MS = 10 * 60 * 1000;
     const expiresAt = new Date(now.getTime() + HOLD_DURATION_MS);
 
     const updateFields = {
       patientId,
-      hospitalId,
+      hospitalId: String(hospitalId),
+      categoryId: pricing.categoryName || categoryId || '',
       expiresAt,
       status: 'held',
+      paymentStatus: pricing.amount === 0 ? 'unpaid' : 'pending',
+      amount: pricing.amount,
+      currency: pricing.currency || 'INR',
+      feeSource: pricing.feeSource || 'hospital',
+      priceLockedAt: now,
     };
 
     if (patientName && patientName.trim()) {
       updateFields.patientName = patientName.trim();
+    } else {
+      updateFields.patientName = '';
     }
     if (typeof issueDescription === 'string') {
       updateFields.issueDescription = issueDescription.trim();
+    } else {
+      updateFields.issueDescription = '';
     }
 
-    // 4. Atomically upsert or refresh the hold for this patient
+    // 4. Atomically upsert or replace expired/released/confirmed hold for this slot
     try {
       const hold = await SlotHold.findOneAndUpdate(
         {
           doctorId,
           date: parsedDate,
           $or: [
-            { expiresAt: { $lte: now } }, // previous hold expired
-            { status: { $ne: 'held' } },   // previous hold was released or confirmed
-            { patientId: patientId },      // same patient extending/re-holding
+            { expiresAt: { $lte: now } },
+            { status: { $ne: 'held' } },
+            { patientId },
           ],
         },
         {
@@ -332,16 +379,20 @@ const holdSlot = async (req, res, next) => {
           holdId: hold._id,
           doctorId: hold.doctorId,
           hospitalId: hold.hospitalId,
+          categoryId: hold.categoryId,
           patientId: hold.patientId,
           patientName: hold.patientName || '',
           issueDescription: hold.issueDescription || '',
           date: hold.date,
           expiresAt: hold.expiresAt,
           expiresInSeconds: 600,
+          amount: hold.amount,
+          currency: hold.currency,
+          feeSource: hold.feeSource,
+          priceLockedAt: hold.priceLockedAt,
         },
       });
     } catch (upsertError) {
-      // E11000 duplicate key error means another concurrent request won the slot
       if (upsertError.code === 11000) {
         return res.status(409).json({
           success: false,
@@ -358,26 +409,22 @@ const holdSlot = async (req, res, next) => {
 
 /**
  * POST /api/appointments/slots/hold/:holdId/checkout
- * Validates patient details and active 10-minute hold before payment initiation.
- * Integrates cleanly with future payment gateways without falsely reporting
- * payment success or confirming un-paid appointments.
- *
- * Body: { patientId, patientName, issueDescription? }
+ * Validates patient details and active 10-minute hold, returning the locked price snapshot.
  */
 const checkoutHold = async (req, res, next) => {
   try {
     const { holdId } = req.params;
-    const { patientId, patientName, issueDescription } = req.body;
+    const patientId = req.user.userId;
+    const { patientId: bodyPatientId, patientName, issueDescription } = req.body || {};
 
-    if (!patientId) {
-      return res.status(400).json({
+    if (bodyPatientId && String(bodyPatientId) !== String(patientId)) {
+      return res.status(403).json({
         success: false,
-        code: 400,
-        message: 'patientId is required',
+        code: 403,
+        message: 'Forbidden: Cannot access checkout for another user.',
       });
     }
 
-    // Patient name is mandatory and cannot be empty or whitespace-only
     if (!patientName || !patientName.trim()) {
       return res.status(400).json({
         success: false,
@@ -413,11 +460,11 @@ const checkoutHold = async (req, res, next) => {
       return res.status(410).json({
         success: false,
         code: 410,
-        message: 'Your 10-minute slot hold has expired. The slot has been released. Please select a slot again.',
+        message:
+          'Your 10-minute slot hold has expired. The slot has been released. Please select a slot again.',
       });
     }
 
-    // Verify slot is not already booked by an active appointment
     const existingAppointment = await Appointment.findOne({
       doctorId: hold.doctorId,
       date: hold.date,
@@ -432,33 +479,36 @@ const checkoutHold = async (req, res, next) => {
       });
     }
 
-    // Persist patient details on the hold record
     hold.patientName = patientName.trim();
     if (typeof issueDescription === 'string') {
       hold.issueDescription = issueDescription.trim();
     }
     await hold.save();
 
-    // Check payment gateway status (currently not configured)
-    const isGatewayConfigured = process.env.PAYMENT_GATEWAY_CONFIGURED === 'true';
+    const isFree = hold.amount === 0;
 
     return res.status(200).json({
       success: true,
-      paymentGatewayConfigured: isGatewayConfigured,
-      code: isGatewayConfigured ? 'PAYMENT_GATEWAY_READY' : 'PAYMENT_GATEWAY_NOT_CONFIGURED',
-      message: isGatewayConfigured
-        ? 'Payment gateway ready.'
-        : 'Payment gateway integration is not yet configured. Your slot hold and patient details have been validated and saved.',
+      paymentGatewayConfigured: true,
+      code: isFree ? 'FREE_CONSULTATION' : 'PAYMENT_GATEWAY_READY',
+      message: isFree
+        ? 'Free consultation validated. Ready to confirm.'
+        : 'Slot hold and locked consultation fee validated. Ready for Razorpay checkout.',
       data: {
         holdId: hold._id,
         doctorId: hold.doctorId,
         hospitalId: hold.hospitalId,
+        categoryId: hold.categoryId || '',
         patientId: hold.patientId,
         patientName: hold.patientName,
         issueDescription: hold.issueDescription,
         date: hold.date,
         expiresAt: hold.expiresAt,
-        paymentStatus: 'pending',
+        paymentStatus: hold.paymentStatus,
+        amount: hold.amount,
+        currency: hold.currency || 'INR',
+        feeSource: hold.feeSource || 'hospital',
+        priceLockedAt: hold.priceLockedAt,
       },
     });
   } catch (error) {
@@ -469,24 +519,23 @@ const checkoutHold = async (req, res, next) => {
 /**
  * POST /api/appointments/slots/hold/:holdId/release
  * DELETE /api/appointments/slots/hold/:holdId
- * Explicitly releases a temporary hold, making the slot available immediately.
+ * Releases a temporary hold owned by the authenticated patient (never releases confirmed holds).
  */
 const releaseHold = async (req, res, next) => {
   try {
     const { holdId } = req.params;
-    const patientId = req.body?.patientId || req.query?.patientId;
-
-    const query = { _id: holdId };
-    if (patientId) {
-      query.patientId = patientId;
-    }
+    const patientId = req.user.userId;
 
     const hold = await SlotHold.findOneAndUpdate(
-      query,
+      {
+        _id: holdId,
+        patientId,
+        status: { $in: ['held', 'expired'] },
+      },
       {
         $set: {
           status: 'released',
-          expiresAt: new Date(0), // immediately expired
+          expiresAt: new Date(0),
         },
       },
       { new: true }
@@ -496,7 +545,7 @@ const releaseHold = async (req, res, next) => {
       return res.status(404).json({
         success: false,
         code: 404,
-        message: 'Slot hold not found or already released.',
+        message: 'Active slot hold not found for your account or already finalized.',
       });
     }
 

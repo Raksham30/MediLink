@@ -129,6 +129,7 @@ const seedHospital = async () => {
       hospital = await Hospital.create({
         name: hospitalName,
         address: '123 Healthcare Blvd, Medical District, NY 10001',
+        defaultFee: 200,
         departments: DEPARTMENTS,
         adminId: adminIdStr,
         doctors: doctorEntries,
@@ -136,6 +137,11 @@ const seedHospital = async () => {
       console.log(`✅ [seed] Created hospital: "${hospital.name}" [ID: ${hospital._id}] with ${doctorEntries.length} doctors (one per category)`);
     } else {
       let changed = false;
+
+      if (hospital.defaultFee === undefined || hospital.defaultFee === null) {
+        hospital.defaultFee = 200;
+        changed = true;
+      }
 
       if (hospital.adminId !== adminIdStr) {
         console.log(`↻ [seed] Updating hospital.adminId: "${hospital.adminId}" → "${adminIdStr}"`);

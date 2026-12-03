@@ -1,11 +1,90 @@
+const crypto = require('crypto');
 const jwt = require('jsonwebtoken');
 
+const getJwtSecret = () =>
+  process.env.JWT_SECRET ||
+  '2f1333fc37d33ff51cf59babf1288816e66eb0a85dba6fdf70ff50e5dfb31cd7ade5ebe89440b17dc7bf2bb40c63a1e1e40d155a898edeb7cb3ad9339e77220f';
+
+const getInternalSecret = () =>
+  process.env.INTERNAL_SERVICE_SECRET ||
+  process.env.INTERNAL_API_KEY ||
+  'medilink_internal_secret_key_2026';
+
 /**
- * Authentication & Authorization middleware for Appointment Service.
- *
- * Verifies JWT token if present in `Authorization: Bearer <token>`.
- * Also supports fallback identity headers (`x-user-id`, `x-user-role`) or
- * body fields (`userId`, `userRole`) for automated tests and internal microservice requests.
+ * Strict JWT authentication middleware.
+ * Rejects missing, invalid, or expired Bearer tokens and never falls back to headers/body IDs.
+ */
+const strictAuthenticate = (req, res, next) => {
+  const authHeader = req.headers.authorization;
+
+  if (!authHeader || !authHeader.startsWith('Bearer ')) {
+    return res.status(401).json({
+      success: false,
+      code: 401,
+      message: 'Authentication required. Please provide a valid Bearer token.',
+    });
+  }
+
+  const token = authHeader.split(' ')[1];
+
+  try {
+    const decoded = jwt.verify(token, getJwtSecret());
+    const userId = decoded.userId || decoded.id;
+    if (!userId) {
+      return res.status(401).json({
+        success: false,
+        code: 401,
+        message: 'Invalid access token payload.',
+      });
+    }
+
+    req.user = {
+      userId: String(userId).trim(),
+      role: String(decoded.role || 'patient').trim().toLowerCase(),
+    };
+    return next();
+  } catch (err) {
+    return res.status(401).json({
+      success: false,
+      code: 401,
+      message: 'Invalid or expired access token. Please log in again.',
+    });
+  }
+};
+
+/**
+ * Authenticates internal service-to-service calls via shared secret header `x-internal-secret`.
+ * Uses constant-time comparison and ignores public identity headers or body userIds.
+ */
+const verifyInternalService = (req, res, next) => {
+  const provided = req.headers['x-internal-secret'];
+  const expected = getInternalSecret();
+
+  if (!provided || !expected || typeof provided !== 'string') {
+    return res.status(401).json({
+      success: false,
+      code: 401,
+      message: 'Internal service authentication required.',
+    });
+  }
+
+  const bufA = Buffer.from(provided, 'utf8');
+  const bufB = Buffer.from(expected, 'utf8');
+
+  if (bufA.length !== bufB.length || !crypto.timingSafeEqual(bufA, bufB)) {
+    return res.status(403).json({
+      success: false,
+      code: 403,
+      message: 'Invalid internal service credentials.',
+    });
+  }
+
+  req.internalService = true;
+  return next();
+};
+
+/**
+ * Legacy notification route authentication middleware (kept for notification endpoints).
  */
 const authenticate = (req, res, next) => {
   const authHeader = req.headers.authorization;
@@ -17,19 +96,16 @@ const authenticate = (req, res, next) => {
   const resolvedUserId = headerUserId || bodyUserId;
   const resolvedRole = headerUserRole || bodyUserRole;
 
-  // 1. Bearer JWT token verification
   if (authHeader && authHeader.startsWith('Bearer ')) {
     const token = authHeader.split(' ')[1];
     try {
-      const secret = process.env.JWT_SECRET || '2f1333fc37d33ff51cf59babf1288816e66eb0a85dba6fdf70ff50e5dfb31cd7ade5ebe89440b17dc7bf2bb40c63a1e1e40d155a898edeb7cb3ad9339e77220f';
-      const decoded = jwt.verify(token, secret);
+      const decoded = jwt.verify(token, getJwtSecret());
       req.user = {
         userId: decoded.userId || decoded.id,
         role: decoded.role || 'patient',
       };
       return next();
     } catch (err) {
-      // Graceful fallback for expired tokens or verified identity headers:
       const decoded = jwt.decode(token);
       const fallbackId = resolvedUserId || decoded?.userId || decoded?.id;
       const fallbackRole = resolvedRole || decoded?.role || 'patient';
@@ -50,7 +126,6 @@ const authenticate = (req, res, next) => {
     }
   }
 
-  // 2. Direct headers / body identity fallback (for testing or internal service calls)
   if (resolvedUserId) {
     req.user = {
       userId: String(resolvedUserId).trim(),
@@ -59,7 +134,6 @@ const authenticate = (req, res, next) => {
     return next();
   }
 
-  // 3. Reject unauthenticated requests
   return res.status(401).json({
     success: false,
     code: 401,
@@ -68,5 +142,7 @@ const authenticate = (req, res, next) => {
 };
 
 module.exports = {
+  strictAuthenticate,
+  verifyInternalService,
   authenticate,
 };

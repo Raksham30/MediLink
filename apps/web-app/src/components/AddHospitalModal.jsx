@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Building2, X, AlertCircle } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
+import { rupeesToPaise } from '../utils/currency';
 
 const HOSPITAL_API_URL =
   import.meta.env.VITE_HOSPITAL_API_URL || 'http://localhost:5002';
@@ -10,6 +11,7 @@ export default function AddHospitalModal({ isOpen = true, onClose, onHospitalAdd
   const [name, setName] = useState('');
   const [address, setAddress] = useState('');
   const [departments, setDepartments] = useState('');
+  const [defaultFeeRupees, setDefaultFeeRupees] = useState('2');
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState(null);
 
@@ -29,6 +31,12 @@ export default function AddHospitalModal({ isOpen = true, onClose, onHospitalAdd
       return;
     }
 
+    const feeCheck = rupeesToPaise(defaultFeeRupees);
+    if (!feeCheck.valid) {
+      setError(feeCheck.message);
+      return;
+    }
+
     setSubmitting(true);
 
     try {
@@ -36,6 +44,7 @@ export default function AddHospitalModal({ isOpen = true, onClose, onHospitalAdd
         name: name.trim(),
         address: address.trim(),
         adminId: user.id,
+        defaultFee: feeCheck.paise,
       };
 
       if (departments.trim()) {
@@ -158,6 +167,22 @@ export default function AddHospitalModal({ isOpen = true, onClose, onHospitalAdd
               />
               <span className="form-hint">
                 Leave blank to use default departments (General Medicine, Cardiology, Pediatrics)
+              </span>
+            </div>
+
+            <div className="form-group">
+              <label className="form-label">Default Consultation Fee (₹)</label>
+              <input
+                type="number"
+                step="0.01"
+                min="0"
+                className="form-input"
+                value={defaultFeeRupees}
+                onChange={(e) => setDefaultFeeRupees(e.target.value)}
+                placeholder="2.00"
+              />
+              <span className="form-hint">
+                Default is ₹2.00 (200 paise). Enter 0 for free consultations or at least ₹1.00.
               </span>
             </div>
           </div>

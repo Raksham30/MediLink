@@ -8,7 +8,12 @@ const {
   addDoctorToHospital,
   removeDoctorFromHospital,
   createHospital,
+  updateHospitalPricing,
+  updateCategoryPricing,
+  updateDoctorPricing,
+  getDoctorPricing,
 } = require('../controllers/hospitalController');
+const { verifyToken, requireRole } = require('../middleware/auth');
 
 const router = express.Router();
 
@@ -19,6 +24,33 @@ router.post('/', createHospital);
 router.get('/public', getPublicHospitals);
 router.get('/by-doctor/:doctorId', getHospitalByDoctorId);
 router.get('/by-admin/:adminId', getHospitalsByAdminId);
+
+// ── Hierarchical Pricing Routes ─────────────────────────────
+router.patch('/:hospitalId/pricing', verifyToken, requireRole('admin'), updateHospitalPricing);
+router.patch(
+  '/:hospitalId/categories/:categoryId/pricing',
+  verifyToken,
+  requireRole('admin'),
+  updateCategoryPricing
+);
+router.patch(
+  '/:hospitalId/categories/:categoryId/doctors/:doctorId/pricing',
+  verifyToken,
+  requireRole('admin'),
+  updateDoctorPricing
+);
+router.patch(
+  '/:hospitalId/doctors/:doctorId/pricing',
+  verifyToken,
+  requireRole('admin'),
+  updateDoctorPricing
+);
+router.get(
+  '/:hospitalId/categories/:categoryId/doctors/:doctorId/pricing',
+  getDoctorPricing
+);
+router.get('/:hospitalId/doctors/:doctorId/pricing', getDoctorPricing);
+
 router.get('/:id', getHospitalById);
 
 // ── Doctor Assignment Management ────────────────────────────

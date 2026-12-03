@@ -3,6 +3,7 @@ const helmet = require('helmet');
 const cors = require('cors');
 const morgan = require('morgan');
 const appointmentRoutes = require('./routes/appointmentRoutes');
+const internalRoutes = require('./routes/internalRoutes');
 const notificationRoutes = require('./routes/notificationRoutes');
 
 const app = express();
@@ -34,6 +35,7 @@ app.get('/health', (req, res) => {
 
 // ── API routes ──────────────────────────────────────────────
 app.use('/api/appointments', appointmentRoutes);
+app.use('/internal/appointments', internalRoutes);
 app.use('/api/notifications', notificationRoutes);
 
 // ── 404 handler ─────────────────────────────────────────────

@@ -1,5 +1,10 @@
 const mongoose = require('mongoose');
 
+const isSafeInteger = {
+  validator: (v) => Number.isSafeInteger(v),
+  message: 'Amount must be a safe integer in paise',
+};
+
 const appointmentSchema = new mongoose.Schema(
   {
     patientId: {
@@ -27,6 +32,11 @@ const appointmentSchema = new mongoose.Schema(
       required: [true, 'Hospital ID is required'],
       trim: true,
     },
+    categoryId: {
+      type: String,
+      trim: true,
+      default: '',
+    },
     date: {
       type: Date,
       required: [true, 'Appointment date is required'],
@@ -46,6 +56,41 @@ const appointmentSchema = new mongoose.Schema(
         message: 'Payment status must be unpaid, pending, paid, or refunded',
       },
       default: 'pending',
+    },
+    amount: {
+      type: Number,
+      default: 0,
+      min: 0,
+      validate: isSafeInteger,
+    },
+    currency: {
+      type: String,
+      default: 'INR',
+      enum: ['INR'],
+    },
+    feeSource: {
+      type: String,
+      enum: ['hospital', 'category', 'doctor', null],
+      default: null,
+    },
+    paymentId: {
+      type: String,
+      trim: true,
+      default: null,
+    },
+    razorpayOrderId: {
+      type: String,
+      trim: true,
+      default: null,
+    },
+    razorpayPaymentId: {
+      type: String,
+      trim: true,
+      default: null,
+    },
+    paidAt: {
+      type: Date,
+      default: null,
     },
     // Cancellation tracking and notification integration fields
     cancellationReason: {
@@ -80,6 +125,15 @@ const appointmentSchema = new mongoose.Schema(
 // Indexes for fast lookup by doctor or patient
 appointmentSchema.index({ doctorId: 1, date: -1 });
 appointmentSchema.index({ patientId: 1, date: -1 });
+
+// Prevent duplicate appointments for the same paymentId
+appointmentSchema.index(
+  { paymentId: 1 },
+  {
+    unique: true,
+    partialFilterExpression: { paymentId: { $type: 'string' } },
+  }
+);
 
 // Concurrency control: prevent duplicate active bookings for the same doctor at the same datetime
 appointmentSchema.index(

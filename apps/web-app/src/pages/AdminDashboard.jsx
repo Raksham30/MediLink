@@ -1,8 +1,10 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useState, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import Navbar from '../components/Navbar';
 import AddHospitalModal from '../components/AddHospitalModal';
+import { authFetch } from '../utils/api';
+import { formatFeeDisplay, formatINR } from '../utils/currency';
 
 import {
   Building2,
@@ -14,6 +16,9 @@ import {
   MapPin,
   AlertCircle,
   Stethoscope,
+  IndianRupee,
+  CreditCard,
+  RefreshCw,
 } from 'lucide-react';
 
 import {
@@ -29,6 +34,8 @@ import {
 
 const HOSPITAL_API_URL =
   import.meta.env.VITE_HOSPITAL_API_URL || 'http://localhost:5002';
+const PAYMENT_API_URL =
+  import.meta.env.VITE_PAYMENT_API_URL || 'http://localhost:5004';
 
 const CHART_COLORS = [
   '#059669',
@@ -186,6 +193,39 @@ function DashboardHospitalCard({ hospital, navigate }) {
               {(hospital.departments || []).length}
             </strong>
           </div>
+
+          <div
+            style={{
+              flex: 1,
+              padding: '12px',
+              background: '#ecfdf5',
+              borderRadius: '10px',
+            }}
+          >
+            <div
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: '7px',
+                color: '#047857',
+                fontSize: '0.8rem',
+              }}
+            >
+              <IndianRupee size={15} />
+              Default Fee
+            </div>
+
+            <strong
+              style={{
+                display: 'block',
+                marginTop: '5px',
+                fontSize: '1.1rem',
+                color: '#065f46',
+              }}
+            >
+              {formatFeeDisplay(hospital.defaultFee ?? 200)}
+            </strong>
+          </div>
         </div>
       </div>
 
@@ -209,13 +249,23 @@ function DashboardHospitalCard({ hospital, navigate }) {
 }
 
 export default function AdminDashboard() {
-  const { user, accessToken } = useAuth();
+  const { user, accessToken, refreshAccessToken } = useAuth();
   const navigate = useNavigate();
 
   const [hospitals, setHospitals] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [isAddHospitalOpen, setIsAddHospitalOpen] = useState(false);
+
+  // Admin transactions state
+  const [transactions, setTransactions] = useState([]);
+  const [txSummary, setTxSummary] = useState(null);
+  const [loadingTx, setLoadingTx] = useState(false);
+  const [txError, setTxError] = useState(null);
+  const [txHospitalFilter, setTxHospitalFilter] = useState('');
+  const [txStatusFilter, setTxStatusFilter] = useState('');
+  const [txPage, setTxPage] = useState(1);
+  const [txPages, setTxPages] = useState(1);
 
   const fetchHospitals = async () => {
     try {
@@ -288,6 +338,45 @@ export default function AdminDashboard() {
       fetchHospitals();
     }
   }, [user?.id, accessToken]);
+
+  const fetchTransactions = useCallback(async () => {
+    if (!user?.id || !accessToken) return;
+    try {
+      setLoadingTx(true);
+      setTxError(null);
+      const params = new URLSearchParams({
+        page: String(txPage),
+        limit: '10',
+      });
+      if (txHospitalFilter) params.set('hospitalId', txHospitalFilter);
+      if (txStatusFilter) params.set('status', txStatusFilter);
+
+      const res = await authFetch(
+        `${PAYMENT_API_URL}/api/payments/admin/transactions?${params.toString()}`,
+        { method: 'GET' },
+        { accessToken, refreshAccessToken }
+      );
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        throw new Error(data.message || `Payment service error (${res.status})`);
+      }
+      setTransactions(data.data || []);
+      setTxSummary(data.summary || null);
+      setTxPages(data.pages || 1);
+    } catch (err) {
+      if (err instanceof TypeError) {
+        setTxError('Could not reach the Payment service.');
+      } else {
+        setTxError(err.message);
+      }
+    } finally {
+      setLoadingTx(false);
+    }
+  }, [user?.id, accessToken, refreshAccessToken, txPage, txHospitalFilter, txStatusFilter]);
+
+  useEffect(() => {
+    fetchTransactions();
+  }, [fetchTransactions]);
 
   const totalHospitals = hospitals.length;
 
@@ -702,6 +791,200 @@ export default function AdminDashboard() {
                 />
               ))}
             </div>
+          )}
+        </div>
+
+        {/* Payments & Transactions Section */}
+        <div className="card" style={{ marginTop: '2.5rem' }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '1rem', marginBottom: '1.25rem' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '0.625rem' }}>
+              <div className="stat-icon-wrapper" style={{ width: '40px', height: '40px' }}>
+                <CreditCard size={20} />
+              </div>
+              <div>
+                <h2 style={{ margin: 0, fontSize: '1.25rem', color: '#172033' }}>
+                  Payments &amp; Transactions
+                </h2>
+                <p style={{ margin: 0, fontSize: '0.8125rem', color: '#64748b' }}>
+                  Collected via MediLink Razorpay account • Hospital-wise records tracked for future settlements
+                </p>
+              </div>
+            </div>
+
+            <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap', alignItems: 'center' }}>
+              <select
+                className="form-select"
+                style={{ width: 'auto', padding: '0.375rem 0.75rem', fontSize: '0.8125rem' }}
+                value={txHospitalFilter}
+                onChange={(e) => {
+                  setTxHospitalFilter(e.target.value);
+                  setTxPage(1);
+                }}
+              >
+                <option value="">All My Hospitals</option>
+                {hospitals.map((h) => (
+                  <option key={h._id} value={h._id}>
+                    {h.name}
+                  </option>
+                ))}
+              </select>
+
+              <select
+                className="form-select"
+                style={{ width: 'auto', padding: '0.375rem 0.75rem', fontSize: '0.8125rem' }}
+                value={txStatusFilter}
+                onChange={(e) => {
+                  setTxStatusFilter(e.target.value);
+                  setTxPage(1);
+                }}
+              >
+                <option value="">All Statuses</option>
+                <option value="captured">Captured</option>
+                <option value="authorized">Authorized</option>
+                <option value="pending">Pending</option>
+                <option value="failed">Failed</option>
+                <option value="refund_pending">Refund Pending</option>
+                <option value="refunded">Refunded</option>
+              </select>
+
+              <button
+                type="button"
+                className="btn btn-secondary btn-sm"
+                onClick={fetchTransactions}
+                disabled={loadingTx}
+              >
+                <RefreshCw size={14} className={loadingTx ? 'spin' : ''} />
+                <span>Refresh</span>
+              </button>
+            </div>
+          </div>
+
+          {txSummary && (
+            <div className="stats-grid" style={{ marginBottom: '1.25rem' }}>
+              <div className="stat-card">
+                <div className="stat-info">
+                  <span className="stat-value" style={{ fontSize: '1.5rem' }}>
+                    {formatINR(txSummary.totalCapturedAmount)}
+                  </span>
+                  <span className="stat-label">Total Captured ({txSummary.capturedCount} tx)</span>
+                </div>
+              </div>
+              <div className="stat-card">
+                <div className="stat-info">
+                  <span className="stat-value" style={{ fontSize: '1.5rem' }}>
+                    {formatINR(txSummary.totalUnsettledAmount)}
+                  </span>
+                  <span className="stat-label">Tracked Unsettled (Hospital Attribution)</span>
+                </div>
+              </div>
+              <div className="stat-card">
+                <div className="stat-info">
+                  <span className="stat-value" style={{ fontSize: '1.5rem' }}>
+                    {formatINR(txSummary.totalRefundedAmount)}
+                  </span>
+                  <span className="stat-label">Total Refunded</span>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {txError ? (
+            <div className="alert alert-error" style={{ margin: 0 }}>
+              <AlertCircle size={18} style={{ flexShrink: 0 }} />
+              <div>{txError}</div>
+            </div>
+          ) : loadingTx ? (
+            <p style={{ color: '#64748b' }}>Loading transactions...</p>
+          ) : transactions.length === 0 ? (
+            <p style={{ color: '#64748b', margin: 0 }}>No payment transactions match the selected filters.</p>
+          ) : (
+            <>
+              <div className="table-container">
+                <table className="data-table">
+                  <thead>
+                    <tr>
+                      <th>Transaction Ref</th>
+                      <th>Hospital</th>
+                      <th>Doctor</th>
+                      <th>Appointment Date</th>
+                      <th>Amount</th>
+                      <th>Payment Date</th>
+                      <th>Status</th>
+                      <th>Booking / Refund</th>
+                      <th>Settlement</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {transactions.map((tx) => (
+                      <tr key={tx.paymentId}>
+                        <td>
+                          <span className="code-chip" style={{ fontSize: '0.75rem' }}>
+                            {tx.razorpayPaymentId || tx.razorpayOrderId || tx.paymentId?.slice(-10)}
+                          </span>
+                        </td>
+                        <td style={{ fontWeight: 600 }}>{tx.hospitalName || tx.hospitalId}</td>
+                        <td>{tx.doctorName || tx.doctorId}</td>
+                        <td>
+                          {tx.appointmentDate ? new Date(tx.appointmentDate).toLocaleString() : '—'}
+                        </td>
+                        <td style={{ fontWeight: 700 }}>{formatINR(tx.amount)}</td>
+                        <td style={{ fontSize: '0.8125rem', color: '#64748b' }}>
+                          {tx.paidAt
+                            ? new Date(tx.paidAt).toLocaleString()
+                            : new Date(tx.createdAt).toLocaleString()}
+                        </td>
+                        <td>
+                          <span
+                            className={`badge ${
+                              tx.status === 'captured'
+                                ? 'status-confirmed'
+                                : tx.status === 'failed' || tx.status === 'expired'
+                                ? 'status-cancelled'
+                                : 'status-pending'
+                            }`}
+                          >
+                            {tx.status}
+                          </span>
+                        </td>
+                        <td>
+                          <div>{tx.bookingStatus}</div>
+                          {tx.refundStatus && tx.refundStatus !== 'none' && (
+                            <div style={{ fontSize: '0.75rem', color: '#1d4ed8' }}>
+                              Refund: {tx.refundStatus}
+                            </div>
+                          )}
+                        </td>
+                        <td>{tx.settlementStatus}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+
+              {txPages > 1 && (
+                <div style={{ display: 'flex', justifyContent: 'flex-end', alignItems: 'center', gap: '0.5rem', marginTop: '1rem' }}>
+                  <button
+                    type="button"
+                    className="btn btn-secondary btn-sm"
+                    disabled={txPage <= 1}
+                    onClick={() => setTxPage((p) => Math.max(1, p - 1))}
+                  >
+                    Previous
+                  </button>
+                  <span style={{ fontSize: '0.8125rem', color: '#64748b' }}>
+                    Page {txPage} of {txPages}
+                  </span>
+                  <button
+                    type="button"
+                    className="btn btn-secondary btn-sm"
+                    disabled={txPage >= txPages}
+                    onClick={() => setTxPage((p) => Math.min(txPages, p + 1))}
+                  >
+                    Next
+                  </button>
+                </div>
+              )}
+            </>
           )}
         </div>
       </main>

@@ -4,6 +4,8 @@ import { useAuth } from '../context/AuthContext';
 import Navbar from '../components/Navbar';
 import BookingModal from '../components/BookingModal';
 import CancellationModal from '../components/CancellationModal';
+import { authFetch } from '../utils/api';
+import { formatFeeDisplay, formatINR } from '../utils/currency';
 import {
   User,
   Calendar,
@@ -18,10 +20,13 @@ import {
   Lock,
   RefreshCw,
   X,
+  CreditCard,
+  IndianRupee,
 } from 'lucide-react';
 
 const HOSPITAL_API_URL = import.meta.env.VITE_HOSPITAL_API_URL || 'http://localhost:5002';
 const APPOINTMENT_API_URL = import.meta.env.VITE_APPOINTMENT_API_URL || 'http://localhost:5003';
+const PAYMENT_API_URL = import.meta.env.VITE_PAYMENT_API_URL || 'http://localhost:5004';
 
 // Booking wizard steps, in order:
 //   hospitals -> categories -> doctors -> booking
@@ -41,14 +46,17 @@ const getTodayDateString = () => {
 };
 
 export default function PatientDashboard() {
-  const { user, accessToken } = useAuth();
+  const { user, accessToken, refreshAccessToken } = useAuth();
   const location = useLocation();
 
   // Pick up success notification if returning from checkout
   useEffect(() => {
     if (location.state?.bookingSuccess) {
       setBookingSuccess(location.state.bookingSuccess);
-      if (user?.id) fetchAppointments();
+      if (user?.id) {
+        fetchAppointments();
+        fetchPaymentHistory();
+      }
       window.history.replaceState({}, document.title);
     }
   }, [location.state, user?.id]);
@@ -83,6 +91,11 @@ export default function PatientDashboard() {
   const [cancellingAppointment, setCancellingAppointment] = useState(null);
   const [cancellationSuccess, setCancellationSuccess] = useState(null);
   const [showAllAppointments, setShowAllAppointments] = useState(false);
+
+  // ── Patient payment transaction history ─────────────────────
+  const [payments, setPayments] = useState([]);
+  const [loadingPayments, setLoadingPayments] = useState(false);
+  const [paymentsError, setPaymentsError] = useState(null);
 
   const handleCancellationSuccess = (_cancelledAppt) => {
     setCancellationSuccess('Appointment successfully cancelled. The reserved slot has been released.');
@@ -160,9 +173,38 @@ export default function PatientDashboard() {
     fetchHospitals();
   }, []);
 
+  const fetchPaymentHistory = async () => {
+    if (!user?.id || !accessToken) return;
+    try {
+      setLoadingPayments(true);
+      setPaymentsError(null);
+      const res = await authFetch(
+        `${PAYMENT_API_URL}/api/payments/history?limit=25`,
+        { method: 'GET' },
+        { accessToken, refreshAccessToken }
+      );
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        throw new Error(data.message || `Payment service error (HTTP ${res.status})`);
+      }
+      setPayments(data.data || []);
+    } catch (err) {
+      if (err instanceof TypeError) {
+        setPaymentsError('Could not reach the Payment service.');
+      } else {
+        setPaymentsError(err.message);
+      }
+    } finally {
+      setLoadingPayments(false);
+    }
+  };
+
   useEffect(() => {
-    if (user?.id) fetchAppointments();
-  }, [user?.id]);
+    if (user?.id) {
+      fetchAppointments();
+      fetchPaymentHistory();
+    }
+  }, [user?.id, accessToken]);
 
   // ── Navigation helpers ───────────────────────────────────────
   const chooseHospital = (hospital) => {
@@ -267,18 +309,25 @@ export default function PatientDashboard() {
     (d) => (d.specialization || 'General Medicine') === selectedCategory
   );
 
-  // ── 5-Minute Slot Hold Acquisition ───────────────────────────
+  // ── 10-Minute Slot Hold Acquisition ───────────────────────────
   const handleSlotClick = async (slot) => {
     if (slot.status === 'booked' || slot.status === 'past') return;
 
-    // If already held by current patient, re-open modal with existing hold
+    // If already held by current patient, re-open modal with existing hold & locked fee
     if (slot.status === 'held' && slot.isHeldByMe && slot.holdId) {
       setActiveHold({
         holdId: slot.holdId,
         date: slot.datetime,
         doctorId: selectedDoctor.doctorId,
         hospitalId: selectedHospital._id,
+        categoryId: slot.holdDetails?.categoryId || selectedCategory,
         expiresAt: slot.holdExpiresAt,
+        amount: slot.holdDetails?.amount ?? selectedDoctor.effectiveFee ?? 200,
+        currency: slot.holdDetails?.currency || 'INR',
+        feeSource: slot.holdDetails?.feeSource || selectedDoctor.feeSource || 'hospital',
+        priceLockedAt: slot.holdDetails?.priceLockedAt,
+        patientName: slot.holdDetails?.patientName || '',
+        issueDescription: slot.holdDetails?.issueDescription || '',
       });
       setIsBookingModalOpen(true);
       return;
@@ -296,16 +345,19 @@ export default function PatientDashboard() {
     setHoldingSlotDatetime(slot.datetime);
 
     try {
-      const res = await fetch(`${APPOINTMENT_API_URL}/api/appointments/slots/hold`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          patientId: user.id,
-          doctorId: selectedDoctor.doctorId,
-          hospitalId: selectedHospital._id,
-          date: slot.datetime,
-        }),
-      });
+      const res = await authFetch(
+        `${APPOINTMENT_API_URL}/api/appointments/slots/hold`,
+        {
+          method: 'POST',
+          body: JSON.stringify({
+            doctorId: selectedDoctor.doctorId,
+            hospitalId: selectedHospital._id,
+            categoryId: selectedCategory,
+            date: slot.datetime,
+          }),
+        },
+        { accessToken, refreshAccessToken }
+      );
 
       const data = await res.json();
 
@@ -489,9 +541,14 @@ export default function PatientDashboard() {
                           </span>
                         </div>
 
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '0.375rem', color: 'var(--slate-500)', fontSize: '0.875rem', marginBottom: '1rem' }}>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '0.375rem', color: 'var(--slate-500)', fontSize: '0.875rem', marginBottom: '0.625rem' }}>
                           <MapPin size={16} style={{ flexShrink: 0 }} />
                           <span>{hospital.address || 'Address not specified'}</span>
+                        </div>
+
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '0.375rem', color: 'var(--primary-700)', fontSize: '0.8125rem', fontWeight: 700, marginBottom: '0.875rem' }}>
+                          <IndianRupee size={14} />
+                          <span>Default Consultation Fee: {formatFeeDisplay(hospital.defaultFee ?? 200)}</span>
                         </div>
 
                         <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.375rem' }}>
@@ -523,6 +580,10 @@ export default function PatientDashboard() {
                     const count = (selectedHospital.doctors || []).filter(
                       (d) => (d.specialization || 'General Medicine') === dept
                     ).length;
+                    const catObj = (selectedHospital.categories || []).find(
+                      (c) => c.name?.toLowerCase() === dept.toLowerCase()
+                    );
+                    const catFee = catObj ? catObj.effectiveFee : (selectedHospital.defaultFee ?? 200);
                     return (
                       <div
                         key={dept}
@@ -534,6 +595,11 @@ export default function PatientDashboard() {
                         <div style={{ fontWeight: 700, color: 'var(--slate-900)' }}>{dept}</div>
                         <div style={{ fontSize: '0.8125rem', color: 'var(--slate-500)', marginTop: '0.25rem' }}>
                           {count} doctor{count !== 1 ? 's' : ''} available
+                        </div>
+                        <div style={{ marginTop: '0.5rem' }}>
+                          <span className="badge doctor" style={{ fontSize: '0.75rem', textTransform: 'none' }}>
+                            {formatFeeDisplay(catFee)}
+                          </span>
                         </div>
                       </div>
                     );
@@ -563,27 +629,40 @@ export default function PatientDashboard() {
                 </div>
               ) : (
                 <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(260px, 1fr))', gap: '1rem' }}>
-                  {doctorsInCategory.map((doctor) => (
-                    <div
-                      key={doctor.doctorId}
-                      className="card card-clickable"
-                      onClick={() => chooseDoctor(doctor)}
-                      style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}
-                    >
-                      <div style={{
-                        width: '40px', height: '40px', borderRadius: '50%',
-                        backgroundColor: 'var(--primary-100)', color: 'var(--primary-800)',
-                        display: 'flex', alignItems: 'center', justifyContent: 'center',
-                        fontWeight: 700, flexShrink: 0,
-                      }}>
-                        {doctor.name ? doctor.name.charAt(0) : 'D'}
+                  {doctorsInCategory.map((doctor) => {
+                    const docFee =
+                      doctor.effectiveFee !== undefined && doctor.effectiveFee !== null
+                        ? doctor.effectiveFee
+                        : (selectedHospital.defaultFee ?? 200);
+                    return (
+                      <div
+                        key={doctor.doctorId}
+                        className="card card-clickable"
+                        onClick={() => chooseDoctor(doctor)}
+                        style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.75rem' }}
+                      >
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
+                          <div style={{
+                            width: '40px', height: '40px', borderRadius: '50%',
+                            backgroundColor: 'var(--primary-100)', color: 'var(--primary-800)',
+                            display: 'flex', alignItems: 'center', justifyContent: 'center',
+                            fontWeight: 700, flexShrink: 0,
+                          }}>
+                            {doctor.name ? doctor.name.charAt(0) : 'D'}
+                          </div>
+                          <div>
+                            <div style={{ fontWeight: 700, color: 'var(--slate-900)' }}>{doctor.name}</div>
+                            <div style={{ fontSize: '0.8125rem', color: 'var(--slate-500)' }}>{doctor.specialization}</div>
+                          </div>
+                        </div>
+                        <div style={{ textAlign: 'right', flexShrink: 0 }}>
+                          <span className="badge doctor" style={{ fontSize: '0.75rem', textTransform: 'none' }}>
+                            {formatFeeDisplay(docFee)}
+                          </span>
+                        </div>
                       </div>
-                      <div>
-                        <div style={{ fontWeight: 700, color: 'var(--slate-900)' }}>{doctor.name}</div>
-                        <div style={{ fontSize: '0.8125rem', color: 'var(--slate-500)' }}>{doctor.specialization}</div>
-                      </div>
-                    </div>
-                  ))}
+                    );
+                  })}
                 </div>
               )}
             </>
@@ -623,6 +702,23 @@ export default function PatientDashboard() {
                     <Building2 size={15} />
                     <span>{selectedHospital.name}</span>
                     {selectedHospital.address && <span>• {selectedHospital.address}</span>}
+                  </div>
+                </div>
+
+                <div
+                  style={{
+                    backgroundColor: '#ffffff',
+                    border: '1px solid var(--primary-200)',
+                    borderRadius: 'var(--radius-md)',
+                    padding: '0.75rem 1rem',
+                    textAlign: 'right',
+                  }}
+                >
+                  <div style={{ fontSize: '0.7rem', textTransform: 'uppercase', color: 'var(--slate-500)', fontWeight: 700 }}>
+                    Consultation Fee
+                  </div>
+                  <div style={{ fontSize: '1.25rem', fontWeight: 800, color: 'var(--primary-700)' }}>
+                    {formatFeeDisplay(selectedDoctor.effectiveFee ?? selectedHospital.defaultFee ?? 200)}
                   </div>
                 </div>
               </div>
@@ -1196,6 +1292,126 @@ export default function PatientDashboard() {
                 </div>
               )}
             </>
+          )}
+        </div>
+
+        {/* My Payment History */}
+        <div className="card">
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '1.25rem' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
+              <div className="stat-icon-wrapper" style={{ width: '40px', height: '40px', backgroundColor: 'var(--primary-50)', color: 'var(--primary-700)' }}>
+                <CreditCard size={22} />
+              </div>
+              <div>
+                <h2 style={{ fontSize: '1.25rem', fontWeight: 700, color: 'var(--slate-900)' }}>
+                  Payment Transaction History
+                </h2>
+                <p style={{ fontSize: '0.8125rem', color: 'var(--slate-500)' }}>
+                  Your Razorpay consultation payments, appointment confirmations, and refunds
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              className="btn btn-secondary btn-sm"
+              onClick={fetchPaymentHistory}
+              disabled={loadingPayments}
+              style={{ display: 'flex', alignItems: 'center', gap: '0.375rem' }}
+            >
+              <RefreshCw size={14} className={loadingPayments ? 'spin' : ''} /> Refresh
+            </button>
+          </div>
+
+          {loadingPayments ? (
+            <p style={{ color: 'var(--slate-500)' }}>Loading payment transactions...</p>
+          ) : paymentsError ? (
+            <div className="alert alert-error" style={{ margin: 0 }}>
+              <AlertCircle size={18} style={{ flexShrink: 0 }} />
+              <div>{paymentsError}</div>
+            </div>
+          ) : payments.length === 0 ? (
+            <div className="placeholder-box" style={{ minHeight: '130px' }}>
+              <div className="placeholder-icon">
+                <CreditCard size={24} />
+              </div>
+              <div className="placeholder-title">No Payment Transactions Yet</div>
+              <p className="placeholder-text">
+                Completed and attempted consultation payments will appear here.
+              </p>
+            </div>
+          ) : (
+            <div className="table-container">
+              <table className="data-table">
+                <thead>
+                  <tr>
+                    <th>Reference</th>
+                    <th>Hospital &amp; Doctor</th>
+                    <th>Appointment Date</th>
+                    <th>Amount</th>
+                    <th>Payment Date</th>
+                    <th>Payment Status</th>
+                    <th>Booking / Refund</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {payments.map((tx) => (
+                    <tr key={tx.paymentId}>
+                      <td>
+                        <div className="code-chip" style={{ fontSize: '0.75rem' }}>
+                          {tx.razorpayPaymentId || tx.razorpayOrderId || tx.paymentId?.slice(-10)}
+                        </div>
+                      </td>
+                      <td>
+                        <div style={{ fontWeight: 600, color: 'var(--slate-900)' }}>
+                          {tx.hospitalName || tx.hospitalId}
+                        </div>
+                        <div style={{ fontSize: '0.8125rem', color: 'var(--slate-500)' }}>
+                          {tx.doctorName || tx.doctorId}
+                        </div>
+                      </td>
+                      <td>
+                        {tx.appointmentDate
+                          ? new Date(tx.appointmentDate).toLocaleString()
+                          : '—'}
+                      </td>
+                      <td style={{ fontWeight: 700, color: 'var(--slate-900)' }}>
+                        {formatINR(tx.amount)}
+                      </td>
+                      <td style={{ fontSize: '0.8125rem', color: 'var(--slate-600)' }}>
+                        {tx.paidAt
+                          ? new Date(tx.paidAt).toLocaleString()
+                          : new Date(tx.createdAt).toLocaleString()}
+                      </td>
+                      <td>
+                        <span
+                          className={`badge ${
+                            tx.status === 'captured'
+                              ? 'status-confirmed'
+                              : tx.status === 'failed' || tx.status === 'expired'
+                              ? 'status-cancelled'
+                              : 'status-pending'
+                          }`}
+                        >
+                          {tx.status}
+                        </span>
+                      </td>
+                      <td>
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
+                          <span style={{ fontSize: '0.8125rem', fontWeight: 600, color: 'var(--slate-700)' }}>
+                            {tx.bookingStatus}
+                          </span>
+                          {tx.refundStatus && tx.refundStatus !== 'none' && (
+                            <span style={{ fontSize: '0.75rem', color: 'var(--info-700)' }}>
+                              Refund: {tx.refundStatus}
+                            </span>
+                          )}
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
           )}
         </div>
       </main>

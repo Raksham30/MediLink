@@ -1,6 +1,9 @@
 import React, { useState, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { useNavigate } from 'react-router-dom';
+import { useAuth } from '../context/AuthContext';
+import { authFetch } from '../utils/api';
+import { formatFeeDisplay } from '../utils/currency';
 import {
   Calendar,
   Clock,
@@ -12,6 +15,7 @@ import {
   CreditCard,
   FileText,
   Info,
+  IndianRupee,
 } from 'lucide-react';
 
 const APPOINTMENT_API_URL =
@@ -27,12 +31,18 @@ export default function BookingModal({
   onConfirmed,
   onExpired,
 }) {
+  const { accessToken, refreshAccessToken } = useAuth();
   const [timeLeft, setTimeLeft] = useState(600);
   const [submitting, setSubmitting] = useState(false);
   const [releasing, setReleasing] = useState(false);
   const [error, setError] = useState(null);
   const [paymentNotice, setPaymentNotice] = useState(null);
   const navigate = useNavigate();
+
+  const lockedAmount =
+    hold?.amount !== undefined && hold?.amount !== null
+      ? hold.amount
+      : doctor?.effectiveFee ?? 200;
 
   // Editable patient details state (prefilled with logged-in user's name)
   const [patientName, setPatientName] = useState(
@@ -107,13 +117,13 @@ export default function BookingModal({
     try {
       setReleasing(true);
       if (hold.holdId) {
-        await fetch(
+        await authFetch(
           `${APPOINTMENT_API_URL}/api/appointments/slots/hold/${hold.holdId}/release`,
           {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ patientId: patient?.id }),
-          }
+          },
+          { accessToken, refreshAccessToken }
         );
       }
     } catch (err) {
@@ -149,11 +159,10 @@ export default function BookingModal({
 
     try {
       // Validate patient details and hold status against the backend integration point
-      const res = await fetch(
+      const res = await authFetch(
         `${APPOINTMENT_API_URL}/api/appointments/slots/hold/${hold.holdId}/checkout`,
         {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
             patientId: patient?.id,
             patientName: patientName.trim(),
@@ -162,7 +171,8 @@ export default function BookingModal({
             hospitalId: hospital?._id || hold.hospitalId,
             date: hold.date,
           }),
-        }
+        },
+        { accessToken, refreshAccessToken }
       );
 
       const data = await res.json();
@@ -176,6 +186,11 @@ export default function BookingModal({
         hold: {
           ...data.data,
           holdId: data.data.holdId || hold.holdId,
+          amount: data.data.amount ?? lockedAmount,
+          currency: data.data.currency || 'INR',
+          feeSource: data.data.feeSource || hold.feeSource || 'hospital',
+          priceLockedAt: data.data.priceLockedAt || hold.priceLockedAt,
+          categoryId: data.data.categoryId || hold.categoryId || doctor?.specialization,
         },
         doctor: {
           doctorId: doctor?.doctorId || hold.doctorId,
@@ -499,6 +514,25 @@ export default function BookingModal({
                   <Clock size={14} />
                   <span>{formattedSlotTime}</span>
                 </div>
+              </div>
+            </div>
+
+            {/* Locked Consultation Fee */}
+            <div
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                paddingTop: '0.625rem',
+                borderTop: '1px dashed var(--slate-200)',
+              }}
+            >
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', color: 'var(--slate-600)', fontSize: '0.875rem', fontWeight: 600 }}>
+                <IndianRupee size={15} style={{ color: 'var(--primary-700)' }} />
+                <span>Consultation Fee (Locked)</span>
+              </div>
+              <div style={{ fontWeight: 800, fontSize: '1rem', color: 'var(--primary-700)' }}>
+                {formatFeeDisplay(lockedAmount)}
               </div>
             </div>
           </div>

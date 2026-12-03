@@ -2,45 +2,44 @@ const mongoose = require('mongoose');
 const Appointment = require('../models/Appointment');
 const SlotHold = require('../models/SlotHold');
 const notificationService = require('../services/notificationService');
+const hospitalClient = require('../services/hospitalClient');
 
 /**
  * POST /api/appointments
- * Creates a new appointment booking.
- * Body: { patientId, doctorId, hospitalId, date, holdId? }
- *
- * Implements strict backend validation:
- * 1. Validates all required booking fields and future date.
- * 2. If holdId is provided:
- *    - Validates hold belongs to this patient and matches doctor & date.
- *    - Validates hold has NOT expired (5-minute window).
- *    - Ensures an expired hold cannot be used to book.
- * 3. Prevents booking slots that are already booked (status !== 'cancelled').
- * 4. Prevents booking slots currently held by another patient.
- * 5. Uses MongoDB partial unique index on { doctorId, date } to prevent
- *    concurrent duplicate bookings.
- * 6. Marks hold as 'confirmed' upon successful booking.
+ * Free-consultation-only public booking endpoint.
+ * Paid appointments MUST go through Payment Service + /internal/appointments/confirm-payment
+ * and CANNOT bypass payment via this endpoint.
  */
 const createAppointment = async (req, res, next) => {
   try {
+    const patientId = req.user.userId;
     const {
-      patientId,
+      patientId: bodyPatientId,
       doctorId,
       hospitalId,
+      categoryId,
       date,
       holdId,
       patientName,
       issueDescription,
-    } = req.body;
+    } = req.body || {};
 
-    if (!patientId || !doctorId || !hospitalId || !date) {
+    if (bodyPatientId && String(bodyPatientId) !== String(patientId)) {
+      return res.status(403).json({
+        success: false,
+        code: 403,
+        message: 'Forbidden: Cannot create an appointment on behalf of another patient.',
+      });
+    }
+
+    if (!doctorId || !hospitalId || !date) {
       return res.status(400).json({
         success: false,
-        message: 'patientId, doctorId, hospitalId, and date are all required',
+        message: 'doctorId, hospitalId, and date are all required',
         code: 400,
       });
     }
 
-    // Validate patient name if provided (cannot be empty or whitespace only)
     if (typeof patientName === 'string' && !patientName.trim()) {
       return res.status(400).json({
         success: false,
@@ -67,8 +66,12 @@ const createAppointment = async (req, res, next) => {
       });
     }
 
-    // ── Hold Validation ──────────────────────────────────────────
     let hold = null;
+    let resolvedAmount;
+    let resolvedCurrency = 'INR';
+    let resolvedFeeSource = 'hospital';
+    let resolvedCategoryId = categoryId || '';
+
     if (holdId) {
       hold = await SlotHold.findById(holdId);
 
@@ -88,7 +91,6 @@ const createAppointment = async (req, res, next) => {
         });
       }
 
-      // Check if hold has expired (10-minute hold window)
       if (hold.status !== 'held' || hold.expiresAt.getTime() <= now.getTime()) {
         if (hold.status === 'held') {
           hold.status = 'expired';
@@ -98,11 +100,11 @@ const createAppointment = async (req, res, next) => {
         return res.status(410).json({
           success: false,
           code: 410,
-          message: 'Your 10-minute slot hold has expired. The slot has been released. Please select a slot again to book.',
+          message:
+            'Your 10-minute slot hold has expired. The slot has been released. Please select a slot again to book.',
         });
       }
 
-      // Verify slot parameters match hold
       if (
         hold.doctorId !== doctorId ||
         new Date(hold.date).getTime() !== parsedDate.getTime()
@@ -113,8 +115,12 @@ const createAppointment = async (req, res, next) => {
           message: 'Booking details do not match the held slot parameters.',
         });
       }
+
+      resolvedAmount = hold.amount;
+      resolvedCurrency = hold.currency || 'INR';
+      resolvedFeeSource = hold.feeSource || 'hospital';
+      resolvedCategoryId = hold.categoryId || resolvedCategoryId;
     } else {
-      // If no holdId passed directly, ensure no other patient actively holds this slot
       const otherPatientHold = await SlotHold.findOne({
         doctorId,
         date: parsedDate,
@@ -129,9 +135,30 @@ const createAppointment = async (req, res, next) => {
           message: 'This slot is currently held by another patient. Please choose another slot.',
         });
       }
+
+      const pricing = await hospitalClient.resolveDoctorPricing({
+        hospitalId,
+        categoryId,
+        doctorId,
+      });
+      resolvedAmount = pricing.amount;
+      resolvedCurrency = pricing.currency || 'INR';
+      resolvedFeeSource = pricing.feeSource || 'hospital';
+      resolvedCategoryId = pricing.categoryName || resolvedCategoryId;
     }
 
-    // ── Check Existing Bookings ──────────────────────────────────
+    // Strict Payment Gate: Paid consultations CANNOT bypass Razorpay via direct booking
+    if (!Number.isSafeInteger(resolvedAmount) || resolvedAmount > 0) {
+      return res.status(402).json({
+        success: false,
+        code: 'PAYMENT_REQUIRED',
+        message:
+          'Payment is required to confirm this appointment. Please complete checkout via Razorpay.',
+        amount: resolvedAmount,
+        currency: resolvedCurrency,
+      });
+    }
+
     const existingAppointment = await Appointment.findOne({
       doctorId,
       date: parsedDate,
@@ -146,7 +173,6 @@ const createAppointment = async (req, res, next) => {
       });
     }
 
-    // Determine final patient name: entered name, or hold's name, or default to patientId
     const resolvedPatientName =
       (patientName && patientName.trim()) ||
       (hold && hold.patientName && hold.patientName.trim()) ||
@@ -157,7 +183,6 @@ const createAppointment = async (req, res, next) => {
       (hold && hold.issueDescription && hold.issueDescription.trim()) ||
       '';
 
-    // ── Create Confirmed Appointment ─────────────────────────────
     let appointment;
     try {
       appointment = await Appointment.create({
@@ -166,12 +191,16 @@ const createAppointment = async (req, res, next) => {
         issueDescription: resolvedIssueDescription,
         doctorId,
         hospitalId,
+        categoryId: resolvedCategoryId,
         date: parsedDate,
         status: 'scheduled',
-        paymentStatus: 'pending', // Separate payment status: unpaid/pending until payment gateway verifies
+        paymentStatus: 'paid',
+        amount: 0,
+        currency: resolvedCurrency,
+        feeSource: resolvedFeeSource,
+        paidAt: now,
       });
     } catch (insertError) {
-      // Code 11000 = duplicate key on partial unique index { doctorId: 1, date: 1 }
       if (insertError.code === 11000) {
         return res.status(409).json({
           success: false,
@@ -182,20 +211,17 @@ const createAppointment = async (req, res, next) => {
       throw insertError;
     }
 
-    // If booking was backed by a hold, transition hold to 'confirmed'
     if (holdId) {
       await SlotHold.findByIdAndUpdate(holdId, {
         $set: {
           status: 'confirmed',
+          paymentStatus: 'paid',
           patientName: resolvedPatientName,
           issueDescription: resolvedIssueDescription,
         },
       });
     }
 
-    // ── Notification Integration (Member 3) ─────────────────────
-    // Dispatch booking confirmation to Patient and alert to Doctor.
-    // Delivery failures are isolated and never reverse a successfully persisted booking.
     try {
       await notificationService.sendBookingNotifications({ appointment });
     } catch (notifErr) {
@@ -220,9 +246,311 @@ const createAppointment = async (req, res, next) => {
 };
 
 /**
+ * GET /internal/appointments/holds/:holdId
+ * Protected by verifyInternalService. Returns authoritative hold details for Payment Service.
+ */
+const getHoldInternal = async (req, res, next) => {
+  try {
+    const { holdId } = req.params;
+
+    if (!holdId || !mongoose.Types.ObjectId.isValid(holdId)) {
+      return res.status(400).json({
+        success: false,
+        code: 400,
+        message: 'Invalid hold ID format.',
+      });
+    }
+
+    const hold = await SlotHold.findById(holdId).lean();
+    if (!hold) {
+      return res.status(404).json({
+        success: false,
+        code: 404,
+        message: 'Slot hold not found.',
+      });
+    }
+
+    return res.status(200).json({
+      success: true,
+      data: hold,
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+/**
+ * POST /internal/appointments/confirm-payment
+ * Protected by verifyInternalService.
+ * Atomically and idempotently confirms a paid appointment once Payment Service
+ * has verified Razorpay payment capture. Handles late payments safely.
+ */
+const confirmPaymentInternal = async (req, res, next) => {
+  try {
+    const {
+      holdId,
+      paymentId,
+      razorpayOrderId,
+      razorpayPaymentId,
+      amount,
+      currency = 'INR',
+    } = req.body || {};
+
+    if (!holdId || !paymentId || !razorpayPaymentId || amount === undefined) {
+      return res.status(400).json({
+        success: false,
+        code: 400,
+        message: 'holdId, paymentId, razorpayPaymentId, and amount are required.',
+      });
+    }
+
+    if (!mongoose.Types.ObjectId.isValid(holdId)) {
+      return res.status(400).json({
+        success: false,
+        code: 400,
+        message: 'Invalid holdId format.',
+      });
+    }
+
+    // 1. Idempotency check by paymentId
+    const existingByPayment = await Appointment.findOne({ paymentId: String(paymentId) });
+    if (existingByPayment) {
+      return res.status(200).json({
+        success: true,
+        alreadyConfirmed: true,
+        message: 'Appointment already confirmed for this payment.',
+        data: existingByPayment,
+      });
+    }
+
+    // 2. Load SlotHold
+    const hold = await SlotHold.findById(holdId);
+    if (!hold) {
+      return res.status(404).json({
+        success: false,
+        code: 404,
+        message: 'Slot hold not found.',
+      });
+    }
+
+    // 3. Verify locked amount & currency
+    if (Number(amount) !== hold.amount) {
+      return res.status(400).json({
+        success: false,
+        code: 'AMOUNT_MISMATCH',
+        message: `Paid amount (${amount}) does not match locked hold fee (${hold.amount}).`,
+      });
+    }
+
+    if (String(currency) !== String(hold.currency || 'INR')) {
+      return res.status(400).json({
+        success: false,
+        code: 'CURRENCY_MISMATCH',
+        message: 'Currency mismatch against locked hold currency.',
+      });
+    }
+
+    const now = new Date();
+
+    // 4. Verify slot is not already booked by another active appointment
+    const existingSlotAppt = await Appointment.findOne({
+      doctorId: hold.doctorId,
+      date: hold.date,
+      status: { $ne: 'cancelled' },
+    });
+
+    if (existingSlotAppt) {
+      if (existingSlotAppt.paymentId === String(paymentId)) {
+        return res.status(200).json({
+          success: true,
+          alreadyConfirmed: true,
+          message: 'Appointment already confirmed for this payment.',
+          data: existingSlotAppt,
+        });
+      }
+      return res.status(409).json({
+        success: false,
+        code: 'SLOT_ALREADY_BOOKED',
+        message: 'This slot has already been booked by another patient.',
+      });
+    }
+
+    // 5. Verify slot is in the future and not explicitly released or held by another patient
+    if (new Date(hold.date).getTime() <= now.getTime()) {
+      return res.status(409).json({
+        success: false,
+        code: 'SLOT_TIME_PASSED',
+        message: 'The consultation slot time has already passed.',
+      });
+    }
+
+    if (hold.status === 'released') {
+      return res.status(409).json({
+        success: false,
+        code: 'HOLD_RELEASED',
+        message: 'The slot hold was explicitly released prior to payment capture.',
+      });
+    }
+
+    const otherActiveHold = await SlotHold.findOne({
+      doctorId: hold.doctorId,
+      date: hold.date,
+      status: 'held',
+      expiresAt: { $gt: now },
+      _id: { $ne: hold._id },
+    });
+
+    if (otherActiveHold) {
+      return res.status(409).json({
+        success: false,
+        code: 'SLOT_HELD_BY_ANOTHER_PATIENT',
+        message: 'The slot is currently reserved by another patient.',
+      });
+    }
+
+    // 6. Atomically confirm hold & insert Appointment (using transaction if replica set supports it)
+    let session = null;
+    let useTransaction = false;
+
+    try {
+      session = await mongoose.startSession();
+      session.startTransaction();
+      useTransaction = true;
+    } catch {
+      session = null;
+      useTransaction = false;
+    }
+
+    try {
+      const claimOpts = session ? { session, new: true } : { new: true };
+      const claimedHold = await SlotHold.findOneAndUpdate(
+        {
+          _id: hold._id,
+          status: { $in: ['held', 'expired'] },
+        },
+        {
+          $set: {
+            status: 'confirmed',
+            paymentStatus: 'paid',
+          },
+        },
+        claimOpts
+      );
+
+      if (!claimedHold) {
+        if (useTransaction && session) await session.abortTransaction();
+
+        const concurrentByPayment = await Appointment.findOne({
+          paymentId: String(paymentId),
+        });
+        if (concurrentByPayment) {
+          return res.status(200).json({
+            success: true,
+            alreadyConfirmed: true,
+            message: 'Appointment already confirmed for this payment.',
+            data: concurrentByPayment,
+          });
+        }
+
+        return res.status(409).json({
+          success: false,
+          code: 'HOLD_CONFLICT',
+          message: 'Slot hold could not be confirmed due to concurrent state change.',
+        });
+      }
+
+      const resolvedPatientName =
+        (hold.patientName && hold.patientName.trim()) || hold.patientId;
+
+      const apptPayload = {
+        patientId: hold.patientId,
+        patientName: resolvedPatientName,
+        issueDescription: hold.issueDescription || '',
+        doctorId: hold.doctorId,
+        hospitalId: hold.hospitalId,
+        categoryId: hold.categoryId || '',
+        date: hold.date,
+        status: 'scheduled',
+        paymentStatus: 'paid',
+        amount: hold.amount,
+        currency: hold.currency || 'INR',
+        feeSource: hold.feeSource || 'hospital',
+        paymentId: String(paymentId),
+        razorpayOrderId: razorpayOrderId ? String(razorpayOrderId) : null,
+        razorpayPaymentId: String(razorpayPaymentId),
+        paidAt: now,
+      };
+
+      const createdArr = session
+        ? await Appointment.create([apptPayload], { session })
+        : [await Appointment.create(apptPayload)];
+      const appointment = createdArr[0];
+
+      if (useTransaction && session) {
+        await session.commitTransaction();
+      }
+
+      // Send booking notifications exactly once (deduplicationKey handles safety)
+      try {
+        await notificationService.sendBookingNotifications({ appointment });
+      } catch (notifErr) {
+        console.error('[Notification] Failed to dispatch booking notifications:', notifErr.message);
+      }
+
+      return res.status(201).json({
+        success: true,
+        alreadyConfirmed: false,
+        message: 'Appointment confirmed after verified payment.',
+        data: appointment,
+      });
+    } catch (txErr) {
+      if (useTransaction && session) {
+        await session.abortTransaction().catch(() => {});
+      } else {
+        // Standalone rollback of hold status if appointment creation failed
+        await SlotHold.findOneAndUpdate(
+          { _id: hold._id, status: 'confirmed' },
+          {
+            $set: {
+              status: hold.expiresAt.getTime() > now.getTime() ? 'held' : 'expired',
+              paymentStatus: 'pending',
+            },
+          }
+        ).catch(() => {});
+      }
+
+      if (txErr.code === 11000) {
+        const existingForPayment = await Appointment.findOne({
+          paymentId: String(paymentId),
+        });
+        if (existingForPayment) {
+          return res.status(200).json({
+            success: true,
+            alreadyConfirmed: true,
+            message: 'Appointment already confirmed for this payment.',
+            data: existingForPayment,
+          });
+        }
+        return res.status(409).json({
+          success: false,
+          code: 'SLOT_ALREADY_BOOKED',
+          message: 'This slot was concurrently booked by another patient.',
+        });
+      }
+
+      throw txErr;
+    } finally {
+      if (session) {
+        session.endSession();
+      }
+    }
+  } catch (error) {
+    next(error);
+  }
+};
+
+/**
  * Automatically purges cancelled appointments after 7 days.
- * Only appointments with status === 'cancelled' whose cancellation date is
- * older than 7 days are removed; all scheduled/completed appointments are kept intact.
  */
 const purgeOldCancelledAppointments = async () => {
   try {
@@ -241,11 +569,6 @@ const purgeOldCancelledAppointments = async () => {
   }
 };
 
-/**
- * GET /api/appointments/doctor/:doctorId
- * Returns list of appointments for a given doctor.
- * Excludes cancelled appointments older than 7 days and triggers purge.
- */
 const getAppointmentsByDoctor = async (req, res, next) => {
   try {
     const { doctorId } = req.params;
@@ -276,11 +599,6 @@ const getAppointmentsByDoctor = async (req, res, next) => {
   }
 };
 
-/**
- * GET /api/appointments/patient/:patientId
- * Returns list of appointments for a given patient.
- * Excludes cancelled appointments older than 7 days and triggers purge.
- */
 const getAppointmentsByPatient = async (req, res, next) => {
   try {
     const { patientId } = req.params;
@@ -311,9 +629,6 @@ const getAppointmentsByPatient = async (req, res, next) => {
   }
 };
 
-/**
- * Helper to format date display in cancellation events.
- */
 const formatSlotDisplay = (date) => {
   return date.toLocaleString('en-US', {
     weekday: 'short',
@@ -327,29 +642,12 @@ const formatSlotDisplay = (date) => {
   });
 };
 
-/**
- * POST /api/appointments/:id/cancel
- * PATCH /api/appointments/:id/cancel
- * Cancels a scheduled appointment.
- *
- * Backend validation rules:
- * 1. Validates appointment ID format.
- * 2. Requires non-empty, non-whitespace cancellation reason.
- * 3. Enforces authorization: requester must be the assigned patient, the assigned doctor, or an admin.
- * 4. Rejects unauthorized cancellation attempts with 403 Forbidden.
- * 5. Rejects already-cancelled appointments with 409 Conflict (idempotency & duplicate prevention).
- * 6. Rejects completed appointments with 400 Bad Request.
- * 7. Atomically transitions status to 'cancelled', records reason, user ID, role, and timestamp.
- * 8. Releases associated SlotHold record so the slot becomes immediately re-bookable.
- * 9. Persists and returns structured cancellationEvent for Member 3's notification system.
- */
 const cancelAppointment = async (req, res, next) => {
   try {
     const { id } = req.params;
     const { reason } = req.body || {};
     const user = req.user;
 
-    // 1. Validate ID format
     if (!id || !mongoose.Types.ObjectId.isValid(id)) {
       return res.status(400).json({
         success: false,
@@ -358,7 +656,6 @@ const cancelAppointment = async (req, res, next) => {
       });
     }
 
-    // 2. Validate cancellation reason: mandatory, non-empty, non-whitespace
     if (!reason || typeof reason !== 'string' || !reason.trim()) {
       return res.status(400).json({
         success: false,
@@ -376,7 +673,6 @@ const cancelAppointment = async (req, res, next) => {
       });
     }
 
-    // 3. Find the appointment
     const appointment = await Appointment.findById(id);
 
     if (!appointment) {
@@ -387,12 +683,12 @@ const cancelAppointment = async (req, res, next) => {
       });
     }
 
-    // 4. Duplicate cancellation prevention
     if (appointment.status === 'cancelled') {
       return res.status(409).json({
         success: false,
         code: 409,
-        message: 'Appointment has already been cancelled. Duplicate cancellation is not permitted.',
+        message:
+          'Appointment has already been cancelled. Duplicate cancellation is not permitted.',
         data: {
           appointmentId: appointment._id,
           status: appointment.status,
@@ -402,7 +698,6 @@ const cancelAppointment = async (req, res, next) => {
       });
     }
 
-    // 5. Status eligibility check
     if (appointment.status === 'completed') {
       return res.status(400).json({
         success: false,
@@ -419,8 +714,6 @@ const cancelAppointment = async (req, res, next) => {
       });
     }
 
-    // 6. Backend Authorization Check
-    // User must be authenticated
     if (!user || !user.userId) {
       return res.status(401).json({
         success: false,
@@ -437,20 +730,16 @@ const cancelAppointment = async (req, res, next) => {
       return res.status(403).json({
         success: false,
         code: 403,
-        message: 'Forbidden: You are not authorized to cancel this appointment. Only the assigned patient or doctor can cancel.',
+        message:
+          'Forbidden: You are not authorized to cancel this appointment. Only the assigned patient or doctor can cancel.',
       });
     }
 
-    const cancellingRole = isAdmin
-      ? 'admin'
-      : isPatient
-      ? 'patient'
-      : 'doctor';
+    const cancellingRole = isAdmin ? 'admin' : isPatient ? 'patient' : 'doctor';
 
     const now = new Date();
     const formattedDate = formatSlotDisplay(new Date(appointment.date));
 
-    // 7. Structured cancellation event contract for Member 3's notification system
     const cancellationEvent = {
       eventId: `evt_cancel_${appointment._id}_${Date.now()}`,
       eventType: 'APPOINTMENT_CANCELLED',
@@ -483,7 +772,6 @@ const cancelAppointment = async (req, res, next) => {
       ],
     };
 
-    // 8. Atomic state transition with transaction safeguard
     let session = null;
     let useTransaction = false;
 
@@ -492,7 +780,6 @@ const cancelAppointment = async (req, res, next) => {
       session.startTransaction();
       useTransaction = true;
     } catch {
-      // Standalone single-node fallback (e.g. in test runner without replica set)
       session = null;
       useTransaction = false;
     }
@@ -500,7 +787,6 @@ const cancelAppointment = async (req, res, next) => {
     try {
       const queryOptions = session ? { session, new: true } : { new: true };
 
-      // Concurrency safeguard: conditional match on status: 'scheduled' prevents race conditions
       const updatedAppointment = await Appointment.findOneAndUpdate(
         { _id: appointment._id, status: 'scheduled' },
         {
@@ -527,7 +813,6 @@ const cancelAppointment = async (req, res, next) => {
         });
       }
 
-      // 9. Release the associated SlotHold so the slot can be booked again immediately
       await SlotHold.updateMany(
         {
           doctorId: appointment.doctorId,
@@ -547,9 +832,6 @@ const cancelAppointment = async (req, res, next) => {
         await session.commitTransaction();
       }
 
-      // ── Notification Integration (Member 3) ─────────────────────
-      // Dispatch cancellation notifications with reason to doctor / patient.
-      // Delivery failures are isolated and never reverse a successfully persisted cancellation.
       try {
         await notificationService.sendCancellationNotifications({
           appointment: updatedAppointment,
@@ -582,10 +864,6 @@ const cancelAppointment = async (req, res, next) => {
   }
 };
 
-/**
- * GET /api/appointments/:id
- * Fetches single appointment details, including cancellation data if cancelled.
- */
 const getAppointmentById = async (req, res, next) => {
   try {
     const { id } = req.params;
@@ -617,10 +895,6 @@ const getAppointmentById = async (req, res, next) => {
   }
 };
 
-/**
- * GET /api/appointments/:id/cancellation-event
- * Exposes reliable cancellation event payload for Member 3's notification system.
- */
 const getCancellationEvent = async (req, res, next) => {
   try {
     const { id } = req.params;
@@ -660,10 +934,6 @@ const getCancellationEvent = async (req, res, next) => {
   }
 };
 
-/**
- * GET /api/appointments/events/cancellations
- * Exposes list of cancellation events for Member 3's notification system.
- */
 const listCancellationEvents = async (req, res, next) => {
   try {
     const limit = Math.min(100, Math.max(1, parseInt(req.query.limit, 10) || 20));
@@ -689,6 +959,8 @@ const listCancellationEvents = async (req, res, next) => {
 
 module.exports = {
   createAppointment,
+  getHoldInternal,
+  confirmPaymentInternal,
   getAppointmentsByDoctor,
   getAppointmentsByPatient,
   cancelAppointment,
@@ -696,4 +968,3 @@ module.exports = {
   getCancellationEvent,
   listCancellationEvents,
 };
-
