@@ -19,6 +19,7 @@ router.patch('/read-all', authenticate, markAllAsRead);
 router.patch('/recipient/:recipientId/read-all', markAllAsRead);
 router.delete('/recipient/:recipientId', clearAllNotifications);
 router.delete('/', authenticate, clearAllNotifications);
+router.patch('/me/:id/read', authenticate, markAsRead);
 router.patch('/:id/read', markAsRead);
 
 // ── Appointment Audit ─────────────────────────────────────────

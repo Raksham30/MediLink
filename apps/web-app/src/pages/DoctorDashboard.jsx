@@ -2,6 +2,7 @@ import React, { useEffect, useState, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import Navbar from '../components/Navbar';
+import { DoctorReviewsSection } from '../components/DoctorReviews';
 import CancellationModal from '../components/CancellationModal';
 import {
   checkInAppointment,
@@ -799,6 +800,7 @@ export default function DoctorDashboard() {
             </div>
           )}
         </div>
+        {user?.id && <DoctorReviewsSection doctorId={user.id} />}
       </main>
 
       {/* Appointment Details Modal */}

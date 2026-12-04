@@ -79,6 +79,7 @@ export const AuthProvider = ({ children }) => {
     } catch (err) {
       console.warn('Auth check failed:', err.message);
       // Clear invalid session
+      sessionStorage.removeItem('medilink_review_prompt_' + user?.id);
       setAccessToken(null);
       setUser(null);
       sessionStorage.removeItem('medilink_token');
@@ -161,6 +162,7 @@ export const AuthProvider = ({ children }) => {
     } catch (err) {
       console.error('Logout error:', err);
     } finally {
+      sessionStorage.removeItem('medilink_review_prompt_' + user?.id);
       setAccessToken(null);
       setUser(null);
       sessionStorage.removeItem('medilink_token');

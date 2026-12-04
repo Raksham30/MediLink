@@ -1,5 +1,6 @@
 const mongoose = require('mongoose');
 const Hospital = require('../models/Hospital');
+const { addHospitalRatings } = require('../utils/reviewData');
 const {
   DEFAULT_CONSULTATION_FEE_PAISE,
   validateFeePaise,
@@ -38,7 +39,7 @@ const assertAdminOwnsHospital = (hospital, user) => {
 const getAllHospitals = async (req, res, next) => {
   try {
     const hospitals = await Hospital.find({});
-    const formatted = hospitals.map(formatHospitalWithPricing);
+    const formatted = await addHospitalRatings(hospitals.map(formatHospitalWithPricing));
     res.status(200).json({
       success: true,
       count: formatted.length,
@@ -58,11 +59,11 @@ const getPublicHospitals = async (req, res, next) => {
   try {
     // Explicitly exclude adminId — this is the "public/patient" view.
     const hospitals = await Hospital.find({}).select('-adminId');
-    const formatted = hospitals.map((h) => {
+    const formatted = await addHospitalRatings(hospitals.map((h) => {
       const obj = formatHospitalWithPricing(h);
       delete obj.adminId;
       return obj;
-    });
+    }));
 
     res.status(200).json({
       success: true,
@@ -93,7 +94,7 @@ const getHospitalById = async (req, res, next) => {
 
     res.status(200).json({
       success: true,
-      data: formatHospitalWithPricing(hospital),
+      data: (await addHospitalRatings([formatHospitalWithPricing(hospital)]))[0],
     });
   } catch (error) {
     if (error.kind === 'ObjectId' || error.name === 'CastError') {
@@ -127,7 +128,7 @@ const getHospitalByDoctorId = async (req, res, next) => {
 
     res.status(200).json({
       success: true,
-      data: formatHospitalWithPricing(hospital),
+      data: (await addHospitalRatings([formatHospitalWithPricing(hospital)]))[0],
     });
   } catch (error) {
     next(error);
@@ -151,7 +152,7 @@ const getHospitalsByAdminId = async (req, res, next) => {
     }
 
     const hospitals = await Hospital.find({ adminId });
-    const formatted = hospitals.map(formatHospitalWithPricing);
+    const formatted = await addHospitalRatings(hospitals.map(formatHospitalWithPricing));
 
     res.status(200).json({
       success: true,
@@ -225,7 +226,7 @@ const addDoctorToHospital = async (req, res, next) => {
     res.status(201).json({
       success: true,
       message: 'Doctor successfully added to hospital',
-      data: formatHospitalWithPricing(hospital),
+      data: (await addHospitalRatings([formatHospitalWithPricing(hospital)]))[0],
     });
   } catch (error) {
     if (error.kind === 'ObjectId' || error.name === 'CastError') {
@@ -274,7 +275,7 @@ const removeDoctorFromHospital = async (req, res, next) => {
     res.status(200).json({
       success: true,
       message: 'Doctor successfully removed from hospital',
-      data: formatHospitalWithPricing(hospital),
+      data: (await addHospitalRatings([formatHospitalWithPricing(hospital)]))[0],
     });
   } catch (error) {
     if (error.kind === 'ObjectId' || error.name === 'CastError') {
@@ -323,7 +324,7 @@ const updateHospitalAdmin = async (req, res, next) => {
     res.status(200).json({
       success: true,
       message: 'Hospital adminId updated successfully',
-      data: formatHospitalWithPricing(hospital),
+      data: (await addHospitalRatings([formatHospitalWithPricing(hospital)]))[0],
     });
   } catch (error) {
     if (error.kind === 'ObjectId' || error.name === 'CastError') {
@@ -386,7 +387,7 @@ const createHospital = async (req, res, next) => {
     res.status(201).json({
       success: true,
       message: 'Hospital created successfully',
-      data: formatHospitalWithPricing(hospital),
+      data: (await addHospitalRatings([formatHospitalWithPricing(hospital)]))[0],
     });
   } catch (error) {
     next(error);
@@ -444,7 +445,7 @@ const updateHospitalPricing = async (req, res, next) => {
     res.status(200).json({
       success: true,
       message: 'Hospital default consultation fee updated successfully',
-      data: formatHospitalWithPricing(hospital),
+      data: (await addHospitalRatings([formatHospitalWithPricing(hospital)]))[0],
     });
   } catch (error) {
     next(error);

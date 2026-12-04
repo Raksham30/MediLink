@@ -13,6 +13,9 @@ const router = express.Router();
 
 router.use(verifyInternalService);
 
+const { reviewEligibility } = require('../controllers/reviewEligibility');
+router.get('/review-eligibility', reviewEligibility);
+router.get('/:appointmentId/review-eligibility', reviewEligibility);
 router.get('/holds/:holdId', getHoldInternal);
 router.post('/confirm-payment', confirmPaymentInternal);
 

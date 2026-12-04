@@ -282,6 +282,24 @@ async function processOutboxEvent(event) {
       },
       deduplicationKey: `consultation_completed_${event.consultationId}`,
     });
+  } else if (event.eventType === 'SEND_REVIEW_REQUEST') {
+    const finalized = await Consultation.exists({
+      _id: event.consultationId, status: 'COMPLETED', publishedAt: { $type: 'date' },
+    });
+    if (!finalized) throw new Error('Waiting for consultation publication.');
+    await appointmentClient.createNotification({
+      recipientId: event.payload.patientId,
+      recipientRole: 'patient',
+      appointmentId: event.appointmentId,
+      type: 'REVIEW_REQUEST',
+      title: 'How was your consultation?',
+      message: 'Your appointment has been completed. Share your experience by rating your doctor.',
+      details: {
+        actionLabel: 'Write a Review',
+        actionUrl: '/patient?review=' + encodeURIComponent(event.appointmentId),
+      },
+      deduplicationKey: 'review_request_' + event.appointmentId,
+    });
   }
 
   await OutboxEvent.findByIdAndUpdate(event._id, {
@@ -448,6 +466,19 @@ async function completeConsultation({ consultationId, doctorId, payload = null, 
             doctorId: finalizingDoc.doctorId,
             hospitalId: finalizingDoc.hospitalId,
           },
+          status: 'PENDING',
+        },
+      },
+      { upsert: true, new: true }
+    ),
+    OutboxEvent.findOneAndUpdate(
+      { eventKey: 'notify_review_' + finalizingDoc._id },
+      {
+        $setOnInsert: {
+          eventType: 'SEND_REVIEW_REQUEST',
+          consultationId: String(finalizingDoc._id),
+          appointmentId: finalizingDoc.appointmentId,
+          payload: { patientId: finalizingDoc.patientId },
           status: 'PENDING',
         },
       },

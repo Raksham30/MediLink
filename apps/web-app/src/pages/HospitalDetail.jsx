@@ -2,6 +2,7 @@ import React, { useEffect, useState, useCallback } from 'react';
 import { useParams, useNavigate, Link } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import Navbar from '../components/Navbar';
+import { DoctorRating } from '../components/DoctorReviews';
 import AddDoctorModal from '../components/AddDoctorModal';
 import { authFetch } from '../utils/api';
 import {
@@ -818,6 +819,7 @@ export default function HospitalDetail() {
                                     {doctor.name ? doctor.name.charAt(0) : 'D'}
                                   </div>
                                   <span>{doctor.name}</span>
+                                  <DoctorRating summary={doctor.ratingSummary} doctorId={doctor.doctorId} />
                                 </div>
                               </td>
                               <td>

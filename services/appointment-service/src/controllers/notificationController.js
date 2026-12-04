@@ -24,7 +24,7 @@ const getNotifications = async (req, res, next) => {
     }
 
     const unreadOnly = req.query.unreadOnly === 'true';
-    const type = req.query.type;
+    const type = typeof req.query.type === 'string' ? req.query.type : undefined;
     const limit = parseInt(req.query.limit, 10) || 50;
 
     const result = await notificationService.getNotificationsForRecipient({
@@ -32,6 +32,7 @@ const getNotifications = async (req, res, next) => {
       unreadOnly,
       type,
       limit,
+      includeReviewRequests: req.user?.userId === recipientId,
     });
 
     res.status(200).json({
@@ -62,7 +63,7 @@ const markAsRead = async (req, res, next) => {
       });
     }
 
-    const updated = await notificationService.markNotificationAsRead(id, recipientId);
+    const updated = await notificationService.markNotificationAsRead(id, recipientId, Boolean(req.user));
 
     if (!updated) {
       return res.status(404).json({
@@ -103,7 +104,7 @@ const markAllAsRead = async (req, res, next) => {
       });
     }
 
-    const modifiedCount = await notificationService.markAllNotificationsAsRead(recipientId);
+    const modifiedCount = await notificationService.markAllNotificationsAsRead(recipientId, req.user?.userId === recipientId);
 
     res.status(200).json({
       success: true,
@@ -158,7 +159,7 @@ const getAppointmentNotifications = async (req, res, next) => {
       });
     }
 
-    const notifications = await Notification.find({ appointmentId })
+    const notifications = await Notification.find({ appointmentId, type: { $ne: 'REVIEW_REQUEST' } })
       .sort({ createdAt: -1 })
       .lean();
 
@@ -193,7 +194,7 @@ const clearAllNotifications = async (req, res, next) => {
       });
     }
 
-    const deletedCount = await notificationService.clearAllNotificationsForRecipient(recipientId);
+    const deletedCount = await notificationService.clearAllNotificationsForRecipient(recipientId, req.user?.userId === recipientId);
 
     res.status(200).json({
       success: true,

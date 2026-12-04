@@ -196,6 +196,7 @@ export default function BookingModal({
           doctorId: doctor?.doctorId || hold.doctorId,
           name: doctor?.name || 'Selected Doctor',
           specialization: doctor?.specialization || 'General Medicine',
+          ratingSummary: doctor?.ratingSummary,
         },
         hospital: {
           _id: hospital?._id || hold.hospitalId,

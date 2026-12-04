@@ -2,6 +2,7 @@ import React, { useEffect, useState, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import Navbar from '../components/Navbar';
+import ReviewModeration from '../components/ReviewModeration';
 import AddHospitalModal from '../components/AddHospitalModal';
 import { authFetch } from '../utils/api';
 import { formatFeeDisplay, formatINR } from '../utils/currency';
@@ -987,6 +988,7 @@ export default function AdminDashboard() {
             </>
           )}
         </div>
+        <ReviewModeration />
       </main>
 
       {isAddHospitalOpen && (

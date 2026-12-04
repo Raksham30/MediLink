@@ -49,6 +49,11 @@ const startServer = async () => {
   try {
     // Connect to MongoDB
     await connectDB();
+    await Promise.all([
+      require('./models/DoctorReview').createIndexes(),
+      require('./models/ReviewDismissal').createIndexes(),
+      require('./models/ReviewReport').createIndexes(),
+    ]);
 
     // Idempotent pricing backfill for existing hospitals/categories/doctors
     await migrateHospitalPricing().catch((migErr) => {

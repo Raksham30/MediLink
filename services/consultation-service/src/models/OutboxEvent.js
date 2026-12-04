@@ -9,7 +9,7 @@ const outboxEventSchema = new mongoose.Schema(
     },
     eventType: {
       type: String,
-      enum: ['COMPLETE_APPOINTMENT', 'SEND_COMPLETION_NOTIFICATION'],
+      enum: ['COMPLETE_APPOINTMENT', 'SEND_COMPLETION_NOTIFICATION', 'SEND_REVIEW_REQUEST'],
       required: true,
     },
     consultationId: {

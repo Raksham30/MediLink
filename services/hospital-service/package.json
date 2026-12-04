@@ -9,7 +9,7 @@
     "seed:hospital": "node src/scripts/seedHospital.js",
     "migrate:pricing": "node src/scripts/migratePricing.js",
     "dev:seed": "npm run seed:hospital && npm run dev",
-    "test": "node --test tests/pricing.test.js"
+    "test": "node --test --test-concurrency=1 tests/pricing.test.js tests/reviews.test.js"
   },
   "dependencies": {
     "cors": "^2.8.5",

@@ -467,10 +467,13 @@ const getNotificationsForRecipient = async ({
   unreadOnly = false,
   type,
   limit = 50,
+  includeReviewRequests = false,
 }) => {
   if (!recipientId) throw new Error('recipientId is required');
 
+  const visibility = includeReviewRequests ? {} : { type: { $ne: 'REVIEW_REQUEST' } };
   const filter = {
+    ...visibility,
     recipientId: String(recipientId),
     suppressed: { $ne: true },
   };
@@ -480,7 +483,7 @@ const getNotificationsForRecipient = async ({
   }
 
   if (type) {
-    filter.type = type;
+    filter.$and = [{ type }];
   }
 
   const safeLimit = Math.min(100, Math.max(1, parseInt(limit, 10) || 50));
@@ -488,6 +491,7 @@ const getNotificationsForRecipient = async ({
   const [notifications, unreadCount] = await Promise.all([
     Notification.find(filter).sort({ createdAt: -1 }).limit(safeLimit).lean(),
     Notification.countDocuments({
+      ...visibility,
       recipientId: String(recipientId),
       read: false,
       suppressed: { $ne: true },
@@ -504,12 +508,13 @@ const getNotificationsForRecipient = async ({
 /**
  * Marks a single notification as read.
  */
-const markNotificationAsRead = async (notificationId, recipientId) => {
+const markNotificationAsRead = async (notificationId, recipientId, includeReviewRequests = false) => {
   if (!mongoose.Types.ObjectId.isValid(notificationId)) {
     return null;
   }
 
   const filter = { _id: notificationId };
+  if (!includeReviewRequests) filter.type = { $ne: 'REVIEW_REQUEST' };
   if (recipientId) {
     filter.recipientId = String(recipientId);
   }
@@ -526,11 +531,11 @@ const markNotificationAsRead = async (notificationId, recipientId) => {
 /**
  * Marks all notifications for a recipient as read.
  */
-const markAllNotificationsAsRead = async (recipientId) => {
+const markAllNotificationsAsRead = async (recipientId, includeReviewRequests = false) => {
   if (!recipientId) throw new Error('recipientId is required');
 
   const result = await Notification.updateMany(
-    { recipientId: String(recipientId), read: false },
+    { recipientId: String(recipientId), read: false, ...(!includeReviewRequests && { type: { $ne: 'REVIEW_REQUEST' } }) },
     { $set: { read: true, readAt: new Date() } }
   );
 
@@ -540,10 +545,11 @@ const markAllNotificationsAsRead = async (recipientId) => {
 /**
  * Permanently deletes all notifications for a recipient.
  */
-const clearAllNotificationsForRecipient = async (recipientId) => {
+const clearAllNotificationsForRecipient = async (recipientId, includeReviewRequests = false) => {
   if (!recipientId) throw new Error('recipientId is required');
 
   const result = await Notification.deleteMany({
+    ...(!includeReviewRequests && { type: { $ne: 'REVIEW_REQUEST' } }),
     recipientId: String(recipientId),
   });
 

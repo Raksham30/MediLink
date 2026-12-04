@@ -33,6 +33,7 @@ app.get('/health', (req, res) => {
 
 // ── API routes ──────────────────────────────────────────────
 app.use('/api/hospitals', hospitalRoutes);
+app.use('/api', require('./routes/reviewRoutes'));
 
 // ── 404 handler ─────────────────────────────────────────────
 app.use((req, res) => {

@@ -28,6 +28,7 @@ const notificationSchema = new mongoose.Schema(
         'APPOINTMENT_CANCELLED',
         'APPOINTMENT_REMINDER',
         'CONSULTATION_COMPLETED',
+        'REVIEW_REQUEST',
         'FOLLOW_UP_REMINDER',
       ],
       required: [true, 'Notification type is required'],

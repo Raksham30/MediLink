@@ -39,6 +39,7 @@ app.get('/health', (req, res) => {
 });
 
 // ── API routes ──────────────────────────────────────────────
+app.get('/internal/users/:patientId/review-identity', require('./routes/reviewIdentity'));
 app.use('/api/auth', authRoutes);
 
 // ── 404 handler ─────────────────────────────────────────────

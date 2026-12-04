@@ -2,6 +2,8 @@ import React, { useEffect, useState } from 'react';
 import { useLocation } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import Navbar from '../components/Navbar';
+import { DoctorRating } from '../components/DoctorReviews';
+import { usePatientReviews } from '../components/PatientReviews';
 import BookingModal from '../components/BookingModal';
 import CancellationModal from '../components/CancellationModal';
 import { authFetch } from '../utils/api';
@@ -91,6 +93,19 @@ export default function PatientDashboard() {
   const [cancellingAppointment, setCancellingAppointment] = useState(null);
   const [cancellationSuccess, setCancellationSuccess] = useState(null);
   const [showAllAppointments, setShowAllAppointments] = useState(false);
+  const canOpenReview = !isBookingModalOpen && !activeHold && !holdingSlotDatetime && !cancellingAppointment && step !== STEP.BOOKING;
+  const reviewUI = usePatientReviews({
+    canOpenReview,
+    canPrompt: canOpenReview && step === STEP.HOSPITALS,
+    onNewCompletion: () => fetchAppointments(),
+    onRatingChanged: (doctorId, ratingSummary) => {
+      const updateDoctor = (doctor) => doctor?.doctorId === doctorId ? { ...doctor, ratingSummary } : doctor;
+      const updateHospital = (hospital) => hospital && { ...hospital, doctors: hospital.doctors.map(updateDoctor) };
+      setHospitals((previous) => previous.map(updateHospital));
+      setSelectedHospital(updateHospital);
+      setSelectedDoctor(updateDoctor);
+    },
+  });
 
   // ── Patient payment transaction history ─────────────────────
   const [payments, setPayments] = useState([]);
@@ -446,8 +461,10 @@ export default function PatientDashboard() {
   return (
     <div className="app-layout">
       <Navbar />
+      {reviewUI.dialog}
 
       <main className="main-content">
+        {reviewUI.status}
         <div className="page-header">
           <div>
             <h1 className="page-title">Patient Portal</h1>
@@ -677,6 +694,7 @@ export default function PatientDashboard() {
                           </div>
                           <div>
                             <div style={{ fontWeight: 700, color: 'var(--slate-900)' }}>{doctor.name}</div>
+                            <DoctorRating summary={doctor.ratingSummary} doctorId={doctor.doctorId} />
                             <div style={{ fontSize: '0.8125rem', color: 'var(--slate-500)' }}>{doctor.specialization}</div>
                           </div>
                         </div>
@@ -722,6 +740,7 @@ export default function PatientDashboard() {
                   </div>
                   <div style={{ fontSize: '0.875rem', color: 'var(--primary-700)', fontWeight: 600, marginBottom: '0.375rem' }}>
                     {selectedDoctor.specialization}
+                    <span style={{ display: 'block' }}><DoctorRating summary={selectedDoctor.ratingSummary} doctorId={selectedDoctor.doctorId} /></span>
                   </div>
                   <div style={{ display: 'flex', alignItems: 'center', gap: '0.375rem', color: 'var(--slate-500)', fontSize: '0.875rem' }}>
                     <Building2 size={15} />
@@ -1292,9 +1311,7 @@ export default function PatientDashboard() {
                               Cancel
                             </button>
                           ) : (
-                            <span style={{ fontSize: '0.75rem', color: 'var(--slate-400)' }}>
-                              —
-                            </span>
+                            reviewUI.actions(appt._id)
                           )}
                         </td>
                       </tr>

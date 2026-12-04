@@ -30,6 +30,8 @@ const { runOutboxPass } = require('../src/jobs/outboxWorker');
 
 let server;
 let baseUrl;
+let reviewNotificationFailure = false;
+const reviewNotificationKeys = new Set();
 
 const JWT_SECRET =
   process.env.JWT_SECRET ||
@@ -79,6 +81,10 @@ before(async () => {
   };
 
   appointmentClient.createNotification = async (payload) => {
+    if (payload.type === 'REVIEW_REQUEST') {
+      reviewNotificationKeys.add(payload.deduplicationKey);
+      if (reviewNotificationFailure) throw new Error('Review notification gateway unavailable');
+    }
     notificationCalls += 1;
     return { _id: 'notif_' + notificationCalls, ...payload };
   };
@@ -385,8 +391,23 @@ describe('Consultation Service Core & Security', () => {
     // Appointment Service recovers -> outboxWorker completes & publishes
     appointmentCompletionFailMode = false;
     await OutboxEvent.updateMany({ consultationId: cons2Id }, { $set: { nextRetryAt: null } });
+    reviewNotificationFailure = true;
     const outboxSummary = await runOutboxPass();
     assert.ok(outboxSummary.processed >= 1);
+    const reviewEventFilter = { consultationId: cons2Id, eventType: 'SEND_REVIEW_REQUEST' };
+    // The independent review event may run before the appointment-sync event.
+    await OutboxEvent.updateOne(reviewEventFilter, { $set: { nextRetryAt: null } });
+    await runOutboxPass();
+    const pending = await OutboxEvent.findOne(reviewEventFilter);
+    assert.equal(pending.status, 'PENDING');
+    assert.ok(reviewNotificationKeys.has('review_request_' + APPT_2));
+    reviewNotificationFailure = false;
+    await OutboxEvent.updateOne(reviewEventFilter, { $set: { nextRetryAt: null } });
+    await runOutboxPass();
+    const sent = await OutboxEvent.findOne(reviewEventFilter);
+    assert.equal(sent.status, 'PROCESSED');
+    assert.equal(await OutboxEvent.countDocuments(reviewEventFilter), 1);
+    assert.deepEqual([...reviewNotificationKeys].sort(), ['review_request_' + APPT_1, 'review_request_' + APPT_2].sort());
 
     const recovered = await Consultation.findById(cons2Id);
     assert.equal(recovered.status, 'COMPLETED');

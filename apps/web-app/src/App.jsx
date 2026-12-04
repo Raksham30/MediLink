@@ -2,6 +2,7 @@ import React from 'react';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import ProtectedRoute from './components/ProtectedRoute';
+import { PublicDoctorProfile } from './components/DoctorReviews';
 
 import AuthPage from './pages/AuthPage';
 import AdminDashboard from './pages/AdminDashboard';
@@ -40,6 +41,7 @@ export default function App() {
         <Routes>
           {/* Public Auth Route */}
           <Route path="/login" element={<AuthPage />} />
+          <Route path="/doctors/:doctorId" element={<PublicDoctorProfile />} />
 
           {/* Admin Protected Routes */}
           <Route

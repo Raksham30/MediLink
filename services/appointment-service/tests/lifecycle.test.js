@@ -8,6 +8,7 @@ const mongoose = require('mongoose');
 const dotenv = require('dotenv');
 const path = require('path');
 const jwt = require('jsonwebtoken');
+const { createServer } = require('node:http');
 
 dotenv.config({ path: path.resolve(__dirname, '../.env') });
 
@@ -72,6 +73,53 @@ after(async () => {
   }
   if (server) await new Promise((resolve) => server.close(resolve));
   if (mongoose.connection.readyState !== 0) await mongoose.disconnect();
+});
+
+test('Review eligibility requires ownership, genuine booking and an independently finalized consultation', async () => {
+  const patientId = String(new mongoose.Types.ObjectId());
+  const consultationId = String(new mongoose.Types.ObjectId());
+  const date = new Date();
+  const fixture = {
+    patientId, doctorId: DOC_1, hospitalId: HOSP_1, date, consultationId,
+    status: 'completed', completedAt: date, completedBy: DOC_1, checkedInAt: date,
+    paymentStatus: 'paid', amount: 0, paidAt: date,
+  };
+  const records = await Appointment.create([
+    fixture, { ...fixture, status: 'scheduled' }, { ...fixture, status: 'no_show' },
+    { ...fixture, status: 'cancelled' }, { ...fixture, status: 'in_progress', date: new Date(date.getTime() - 3600000) },
+    { ...fixture, paymentStatus: 'pending' }, { ...fixture, paidAt: null },
+    { ...fixture, date: new Date(date.getTime() - 86400000) },
+  ]);
+  const eligibleId = String(records[0]._id);
+  const previousUrl = process.env.CONSULTATION_SERVICE_URL;
+  const previousSecret = process.env.INTERNAL_SERVICE_SECRET;
+  process.env.INTERNAL_SERVICE_SECRET = INTERNAL_SECRET;
+  const upstream = createServer((req, res) => {
+    assert.equal(req.url, '/internal/consultations/review-verification');
+    assert.equal(req.headers['x-internal-secret'], INTERNAL_SECRET);
+    res.setHeader('Content-Type', 'application/json');
+    res.end(JSON.stringify({ data: [{ appointmentId: eligibleId, doctorId: DOC_1, consultationId }] }));
+  });
+  await new Promise((resolve) => upstream.listen(0, resolve));
+  process.env.CONSULTATION_SERVICE_URL = 'http://localhost:' + upstream.address().port;
+  try {
+    const headers = { 'x-internal-secret': INTERNAL_SECRET };
+    const path = baseUrl + '/internal/appointments/';
+    const query = '?patientId=' + patientId;
+    const unauthorized = await fetch(path + 'review-eligibility' + query);
+    assert.equal(unauthorized.status, 401);
+    const response = await fetch(path + 'review-eligibility' + query, { headers });
+    assert.equal(response.status, 200);
+    assert.deepEqual((await response.json()).data.map((item) => item.appointmentId), [eligibleId]);
+    const one = await fetch(path + eligibleId + '/review-eligibility?patientId=' + new mongoose.Types.ObjectId(), { headers });
+    assert.deepEqual((await one.json()).data, []);
+  } finally {
+    await new Promise((resolve) => upstream.close(resolve));
+    if (previousUrl === undefined) delete process.env.CONSULTATION_SERVICE_URL;
+    else process.env.CONSULTATION_SERVICE_URL = previousUrl;
+    if (previousSecret === undefined) delete process.env.INTERNAL_SERVICE_SECRET;
+    else process.env.INTERNAL_SERVICE_SECRET = previousSecret;
+  }
 });
 
 describe('Appointment Lifecycle & Check-In Module', () => {

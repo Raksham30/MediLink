@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { useLocation, useNavigate, Link } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import Navbar from '../components/Navbar';
+import { DoctorRating } from '../components/DoctorReviews';
 import { authFetch } from '../utils/api';
 import { formatINR } from '../utils/currency';
 import { loadRazorpayScript } from '../utils/razorpay';
@@ -1167,6 +1168,7 @@ export default function CheckoutPage() {
                     </div>
                     <div style={{ fontSize: '0.8125rem', color: 'var(--primary-700)', fontWeight: 600 }}>
                       {checkoutData.doctor?.specialization || 'General Medicine'}
+                      <div><DoctorRating summary={checkoutData.doctor?.ratingSummary} /></div>
                     </div>
                   </div>
                 </div>

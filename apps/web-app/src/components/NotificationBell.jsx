@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
+import { authFetch } from '../utils/api';
 import {
   Bell,
   CheckCircle,
@@ -17,7 +18,8 @@ import {
 const APPOINTMENT_API_URL = import.meta.env.VITE_APPOINTMENT_API_URL || 'http://localhost:5003';
 
 export default function NotificationBell() {
-  const { user } = useAuth();
+  const { user, accessToken, refreshAccessToken } = useAuth();
+  const auth = { accessToken, refreshAccessToken };
   const navigate = useNavigate();
   const [notifications, setNotifications] = useState([]);
   const [unreadCount, setUnreadCount] = useState(0);
@@ -30,7 +32,7 @@ export default function NotificationBell() {
     if (!user?.id) return;
     try {
       setLoading(true);
-      const res = await fetch(`${APPOINTMENT_API_URL}/api/notifications/recipient/${user.id}?limit=30`);
+      const res = await authFetch(`${APPOINTMENT_API_URL}/api/notifications?limit=30`, {}, auth);
       if (!res.ok) return;
       const data = await res.json();
       if (data.success) {
@@ -50,7 +52,7 @@ export default function NotificationBell() {
     fetchNotifications();
     const interval = setInterval(fetchNotifications, 15000);
     return () => clearInterval(interval);
-  }, [user?.id]);
+  }, [user?.id, accessToken, refreshAccessToken]);
 
   // Handle clicking outside the dropdown to close it
   useEffect(() => {
@@ -67,9 +69,9 @@ export default function NotificationBell() {
 
   const markAsRead = async (notificationId) => {
     try {
-      const res = await fetch(`${APPOINTMENT_API_URL}/api/notifications/${notificationId}/read`, {
+      const res = await authFetch(`${APPOINTMENT_API_URL}/api/notifications/me/${notificationId}/read`, {
         method: 'PATCH',
-      });
+      }, auth);
       if (res.ok) {
         setNotifications((prev) =>
           prev.map((n) => (n._id === notificationId ? { ...n, read: true } : n))
@@ -84,9 +86,7 @@ export default function NotificationBell() {
   const markAllAsRead = async () => {
     if (!user?.id) return;
     try {
-      const res = await fetch(`${APPOINTMENT_API_URL}/api/notifications/recipient/${user.id}/read-all`, {
-        method: 'PATCH',
-      });
+      const res = await authFetch(`${APPOINTMENT_API_URL}/api/notifications/read-all`, { method: 'PATCH' }, auth);
       if (res.ok) {
         setNotifications((prev) => prev.map((n) => ({ ...n, read: true })));
         setUnreadCount(0);
@@ -99,9 +99,7 @@ export default function NotificationBell() {
   const clearAllNotifications = async () => {
     if (!user?.id) return;
     try {
-      const res = await fetch(`${APPOINTMENT_API_URL}/api/notifications/recipient/${user.id}`, {
-        method: 'DELETE',
-      });
+      const res = await authFetch(`${APPOINTMENT_API_URL}/api/notifications`, { method: 'DELETE' }, auth);
       if (res.ok) {
         setNotifications([]);
         setUnreadCount(0);
@@ -590,7 +588,7 @@ export default function NotificationBell() {
                     )}
 
                     {/* Action link for Consultation Completed or Follow-Up Reminder */}
-                    {(n.type === 'CONSULTATION_COMPLETED' || n.type === 'FOLLOW_UP_REMINDER') && (
+                    {(n.type === 'CONSULTATION_COMPLETED' || n.type === 'FOLLOW_UP_REMINDER' || n.type === 'REVIEW_REQUEST') && (
                       <div style={{ marginTop: '0.4rem' }}>
                         <button
                           type="button"
@@ -598,7 +596,9 @@ export default function NotificationBell() {
                             e.stopPropagation();
                             if (!n.read) markAsRead(n._id);
                             setIsOpen(false);
-                            if (n.type === 'FOLLOW_UP_REMINDER') {
+                            if (n.type === 'REVIEW_REQUEST') {
+                              navigate('/patient?review=' + encodeURIComponent(n.appointmentId));
+                            } else if (n.type === 'FOLLOW_UP_REMINDER') {
                               navigate('/patient', {
                                 state: {
                                   preselectFollowUp: {
@@ -624,7 +624,7 @@ export default function NotificationBell() {
                             cursor: 'pointer',
                           }}
                         >
-                          {n.type === 'FOLLOW_UP_REMINDER' ? 'Book Follow-Up' : 'View Medical Record'}
+                          {n.type === 'REVIEW_REQUEST' ? 'Write a Review' : n.type === 'FOLLOW_UP_REMINDER' ? 'Book Follow-Up' : 'View Medical Record'}
                         </button>
                       </div>
                     )}
