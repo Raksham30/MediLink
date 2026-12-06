@@ -3,6 +3,8 @@ const helmet = require('helmet');
 const cors = require('cors');
 const morgan = require('morgan');
 const hospitalRoutes = require('./routes/hospitalRoutes');
+const doctorReviewRoutes = require('./routes/doctorReviewRoutes');
+const reviewRoutes = require('./routes/reviewRoutes');
 
 const app = express();
 
@@ -33,6 +35,8 @@ app.get('/health', (req, res) => {
 
 // ── API routes ──────────────────────────────────────────────
 app.use('/api/hospitals', hospitalRoutes);
+app.use('/api/doctors', doctorReviewRoutes);
+app.use('/api/reviews', reviewRoutes);
 
 // ── 404 handler ─────────────────────────────────────────────
 app.use((req, res) => {

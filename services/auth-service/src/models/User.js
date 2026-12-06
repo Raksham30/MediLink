@@ -11,6 +11,17 @@ const userSchema = new mongoose.Schema(
       trim: true,
       maxlength: [100, 'Name cannot exceed 100 characters'],
     },
+    publicDisplayName: {
+      type: String,
+      trim: true,
+      maxlength: [100, 'Public display name cannot exceed 100 characters'],
+      default: '',
+    },
+    avatarUrl: {
+      type: String,
+      trim: true,
+      default: '',
+    },
     email: {
       type: String,
       required: [true, 'Email is required'],

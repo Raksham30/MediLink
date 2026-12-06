@@ -4,6 +4,7 @@ const {
   getAppointmentsByDoctor,
   getAppointmentsByPatient,
   cancelAppointment,
+  completeAppointment,
   getAppointmentById,
   getCancellationEvent,
   listCancellationEvents,
@@ -33,9 +34,11 @@ router.post('/', strictAuthenticate, createAppointment);
 router.get('/doctor/:doctorId', getAppointmentsByDoctor);
 router.get('/patient/:patientId', getAppointmentsByPatient);
 
-// ── Appointment Cancellation & Single Appointment Details ────
+// ── Appointment Cancellation, Completion & Single Details ────
 router.post('/:id/cancel', strictAuthenticate, cancelAppointment);
 router.patch('/:id/cancel', strictAuthenticate, cancelAppointment);
+router.post('/:id/complete', strictAuthenticate, completeAppointment);
+router.patch('/:id/complete', strictAuthenticate, completeAppointment);
 router.get('/:id/cancellation-event', getCancellationEvent);
 router.get('/:id', getAppointmentById);
 

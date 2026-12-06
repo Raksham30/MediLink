@@ -27,6 +27,7 @@ const notificationSchema = new mongoose.Schema(
         'NEW_APPOINTMENT_BOOKED',
         'APPOINTMENT_CANCELLED',
         'APPOINTMENT_REMINDER',
+        'REVIEW_REQUEST',
       ],
       required: [true, 'Notification type is required'],
       index: true,
@@ -54,6 +55,22 @@ const notificationSchema = new mongoose.Schema(
       cancelledByRole: { type: String, trim: true },
       cancelledAt: { type: Date },
       reminderWindowHours: { type: Number },
+      appointmentId: { type: String, trim: true },
+      completedAt: { type: Date },
+      actionLabel: { type: String, trim: true },
+    },
+    actionLabel: {
+      type: String,
+      trim: true,
+      default: null,
+    },
+    actioned: {
+      type: Boolean,
+      default: false,
+    },
+    actionedAt: {
+      type: Date,
+      default: null,
     },
     read: {
       type: Boolean,

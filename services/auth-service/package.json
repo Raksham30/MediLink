@@ -8,7 +8,8 @@
     "dev": "nodemon src/server.js",
     "seed:admin": "node src/scripts/seedAdmin.js",
     "seed:test-users": "node src/scripts/seedTestUsers.js",
-    "seed:fixed-users": "node src/scripts/seedFixedUsers.js"
+    "seed:fixed-users": "node src/scripts/seedFixedUsers.js",
+    "test": "node --test tests/publicReviewer.test.js"
   },
   "dependencies": {
     "bcrypt": "^6.0.0",

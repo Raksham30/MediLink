@@ -573,12 +573,96 @@ const cleanupOldCancelledAppointments = async () => {
   }
 };
 
+/**
+ * Phase 3: Create an idempotent REVIEW_REQUEST notification when a consultation
+ * is finalized. Failure-isolated so notification errors never fail completion.
+ */
+const sendReviewRequestNotification = async ({ appointment }) => {
+  if (!appointment || !appointment._id) {
+    return null;
+  }
+
+  const appointmentId = appointment._id;
+  const formattedDate = formatSlotDisplay(appointment.date);
+
+  try {
+    const data = {
+      recipientId: String(appointment.patientId),
+      recipientRole: 'patient',
+      appointmentId,
+      type: 'REVIEW_REQUEST',
+      title: 'How was your consultation?',
+      message:
+        'Your appointment has been completed. Share your experience by rating your doctor.',
+      actionLabel: 'Write a Review',
+      details: {
+        patientId: String(appointment.patientId),
+        patientName: appointment.patientName || 'Patient',
+        doctorId: String(appointment.doctorId),
+        hospitalId: String(appointment.hospitalId),
+        appointmentId: String(appointmentId),
+        appointmentDate: appointment.date,
+        formattedDate,
+        completedAt: appointment.completedAt || new Date(),
+        actionLabel: 'Write a Review',
+      },
+      deduplicationKey: `REVIEW_REQUEST:${appointmentId}`,
+    };
+
+    const { notification, isDuplicate } = await createOrGetNotification(data);
+    if (!isDuplicate && notification) {
+      await deliverNotification(notification);
+    }
+    return notification;
+  } catch (err) {
+    console.error(
+      `[Notification] Failed to dispatch REVIEW_REQUEST for ${appointmentId}:`,
+      err.message
+    );
+    return null;
+  }
+};
+
+/**
+ * Marks the REVIEW_REQUEST notification for an appointment as read and actioned
+ * once the patient submits a review.
+ */
+const markReviewRequestActioned = async ({ appointmentId, patientId }) => {
+  if (!appointmentId || !mongoose.Types.ObjectId.isValid(appointmentId)) {
+    return null;
+  }
+
+  const now = new Date();
+  const filter = {
+    appointmentId,
+    type: 'REVIEW_REQUEST',
+  };
+  if (patientId) {
+    filter.recipientId = String(patientId).trim();
+  }
+
+  return Notification.findOneAndUpdate(
+    filter,
+    {
+      $set: {
+        read: true,
+        readAt: now,
+        actioned: true,
+        actionedAt: now,
+      },
+    },
+    { new: true }
+  );
+};
+
 module.exports = {
   formatSlotDisplay,
   createOrGetNotification,
   deliverNotification,
   sendBookingNotifications,
   sendCancellationNotifications,
+  sendReviewRequestNotification,
+  markReviewRequestActioned,
   processUpcomingReminders,
   getNotificationsForRecipient,
   markNotificationAsRead,

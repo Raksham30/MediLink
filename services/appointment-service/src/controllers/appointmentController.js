@@ -957,10 +957,418 @@ const listCancellationEvents = async (req, res, next) => {
   }
 };
 
+const isAppointmentPaymentConfirmed = (appointment) => {
+  const amount = Number(appointment.amount ?? 0);
+  if (appointment.paymentStatus === 'pending' || appointment.paymentStatus === 'refunded') {
+    return false;
+  }
+  if (amount > 0) {
+    return (
+      appointment.paymentStatus === 'paid' &&
+      Boolean(appointment.paymentId || appointment.razorpayPaymentId)
+    );
+  }
+  // Free (Rs 0) bookings have no payment record and are eligible once completed
+  return appointment.paymentStatus === 'paid' || appointment.paymentStatus === 'unpaid';
+};
+
+const evaluateReviewEligibility = (appointment, requestingPatientId) => {
+  const appointmentId = String(appointment._id);
+
+  if (String(appointment.patientId) !== String(requestingPatientId)) {
+    return {
+      eligible: false,
+      reason: 'wrong_owner',
+      appointmentId,
+      patientId: null,
+      doctorId: null,
+      hospitalId: null,
+      status: null,
+      consultationFinalized: false,
+      completedAt: null,
+      appointmentDate: null,
+    };
+  }
+
+  const isFinalized =
+    appointment.status === 'completed' && appointment.consultationFinalized !== false;
+  const completedAt =
+    appointment.status === 'completed'
+      ? appointment.completedAt || appointment.updatedAt || appointment.date || null
+      : null;
+
+  const basePayload = {
+    appointmentId,
+    patientId: appointment.patientId,
+    doctorId: appointment.doctorId,
+    hospitalId: appointment.hospitalId,
+    status: appointment.status,
+    consultationFinalized: Boolean(isFinalized),
+    completedAt,
+    appointmentDate: appointment.date || null,
+  };
+
+  if (appointment.status === 'cancelled') {
+    return { eligible: false, reason: 'cancelled', ...basePayload };
+  }
+
+  if (appointment.status === 'no_show' || appointment.status === 'no-show') {
+    return { eligible: false, reason: 'no_show', ...basePayload };
+  }
+
+  if (appointment.status === 'in_progress' || appointment.status === 'in-progress') {
+    return { eligible: false, reason: 'consultation_in_progress', ...basePayload };
+  }
+
+  if (appointment.status === 'scheduled') {
+    const reason =
+      appointment.paymentStatus === 'pending' ? 'pending_payment' : 'upcoming';
+    return { eligible: false, reason, ...basePayload };
+  }
+
+  if (appointment.status !== 'completed') {
+    return { eligible: false, reason: 'upcoming', ...basePayload };
+  }
+
+  if (appointment.consultationFinalized === false) {
+    return { eligible: false, reason: 'consultation_in_progress', ...basePayload };
+  }
+
+  if (!isAppointmentPaymentConfirmed(appointment)) {
+    return { eligible: false, reason: 'pending_payment', ...basePayload };
+  }
+
+  return {
+    eligible: true,
+    reason: null,
+    ...basePayload,
+  };
+};
+
+/**
+ * GET /internal/appointments/:appointmentId/review-eligibility
+ * Protected by verifyInternalService.
+ * Verifies ownership, completion, consultation finalization, and booking payment confirmation.
+ */
+const getReviewEligibilityInternal = async (req, res, next) => {
+  try {
+    const { appointmentId } = req.params;
+    const rawPatientId =
+      req.query.patientId || req.headers['x-patient-id'] || req.headers['x-user-id'];
+    const requestingPatientId =
+      typeof rawPatientId === 'string' ? rawPatientId.trim() : '';
+
+    if (!requestingPatientId) {
+      return res.status(400).json({
+        success: false,
+        code: 400,
+        message: 'patientId query parameter or x-patient-id header is required.',
+      });
+    }
+
+    const notFoundPayload = (reason = 'not_found') => ({
+      eligible: false,
+      reason,
+      appointmentId: appointmentId ? String(appointmentId) : null,
+      patientId: null,
+      doctorId: null,
+      hospitalId: null,
+      status: null,
+      consultationFinalized: false,
+      completedAt: null,
+      appointmentDate: null,
+    });
+
+    if (!appointmentId || !mongoose.Types.ObjectId.isValid(appointmentId)) {
+      return res.status(200).json({
+        success: true,
+        data: notFoundPayload('not_found'),
+      });
+    }
+
+    const appointment = await Appointment.findById(appointmentId)
+      .select(
+        'patientId doctorId hospitalId date status paymentStatus amount paymentId razorpayPaymentId completedAt consultationFinalized updatedAt'
+      )
+      .lean();
+
+    if (!appointment) {
+      // Check if the ID corresponds to an expired/unconfirmed slot hold
+      const hold = await SlotHold.findById(appointmentId)
+        .select('patientId status expiresAt')
+        .lean();
+
+      if (hold) {
+        if (String(hold.patientId) !== requestingPatientId) {
+          return res.status(200).json({
+            success: true,
+            data: notFoundPayload('wrong_owner'),
+          });
+        }
+        const isExpired =
+          hold.status === 'expired' ||
+          (hold.status === 'held' && hold.expiresAt && new Date(hold.expiresAt) <= new Date());
+        if (isExpired) {
+          return res.status(200).json({
+            success: true,
+            data: notFoundPayload('expired_slot_hold'),
+          });
+        }
+        if (hold.status === 'held') {
+          return res.status(200).json({
+            success: true,
+            data: notFoundPayload('pending_payment'),
+          });
+        }
+      }
+
+      return res.status(200).json({
+        success: true,
+        data: notFoundPayload('not_found'),
+      });
+    }
+
+    const result = evaluateReviewEligibility(appointment, requestingPatientId);
+    return res.status(200).json({
+      success: true,
+      data: result,
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+/**
+ * GET /internal/appointments/patients/:patientId/completed
+ * Protected by verifyInternalService.
+ * Lists a patient's completed appointments (paginated, most recent first) without clinical data.
+ */
+const listCompletedAppointmentsInternal = async (req, res, next) => {
+  try {
+    const patientId =
+      typeof req.params.patientId === 'string' ? req.params.patientId.trim() : '';
+
+    if (!patientId) {
+      return res.status(400).json({
+        success: false,
+        code: 400,
+        message: 'Patient ID is required.',
+      });
+    }
+
+    const page = Math.max(1, parseInt(req.query.page, 10) || 1);
+    const limit = Math.min(50, Math.max(1, parseInt(req.query.limit, 10) || 10));
+    const skip = (page - 1) * limit;
+
+    const filter = { patientId, status: 'completed' };
+
+    const [appointments, total] = await Promise.all([
+      Appointment.find(filter)
+        .select(
+          'patientId doctorId hospitalId date status paymentStatus amount paymentId razorpayPaymentId completedAt consultationFinalized updatedAt'
+        )
+        .sort({ completedAt: -1, date: -1, _id: -1 })
+        .skip(skip)
+        .limit(limit)
+        .lean(),
+      Appointment.countDocuments(filter),
+    ]);
+
+    const items = appointments.map((appt) =>
+      evaluateReviewEligibility(appt, patientId)
+    );
+
+    const totalPages = Math.ceil(total / limit) || 1;
+
+    return res.status(200).json({
+      success: true,
+      data: {
+        items,
+        pagination: {
+          page,
+          limit,
+          total,
+          totalPages,
+          hasMore: page < totalPages,
+        },
+      },
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+/**
+ * Finalizes an appointment as completed and triggers an idempotent,
+ * failure-isolated REVIEW_REQUEST notification for the patient.
+ */
+const finalizeAppointmentAndNotify = async (appointment) => {
+  if (appointment.status === 'cancelled') {
+    const err = new Error('Cannot complete a cancelled appointment.');
+    err.statusCode = 409;
+    throw err;
+  }
+
+  const alreadyCompleted =
+    appointment.status === 'completed' && appointment.consultationFinalized !== false;
+
+  if (!alreadyCompleted) {
+    appointment.status = 'completed';
+    appointment.consultationFinalized = true;
+    appointment.completedAt = appointment.completedAt || new Date();
+    await appointment.save();
+  }
+
+  let notification = null;
+  try {
+    notification = await notificationService.sendReviewRequestNotification({
+      appointment,
+    });
+  } catch (notifyErr) {
+    console.error(
+      `[Notification] Isolated REVIEW_REQUEST failure for appointment ${appointment._id}:`,
+      notifyErr.message
+    );
+  }
+
+  return { appointment, notification, alreadyCompleted };
+};
+
+/**
+ * POST/PATCH /api/appointments/:id/complete
+ * Doctor or admin completes a scheduled/in-progress appointment.
+ */
+const completeAppointment = async (req, res, next) => {
+  try {
+    const { id } = req.params;
+    const { userId, role } = req.user;
+
+    if (role !== 'doctor' && role !== 'admin') {
+      return res.status(403).json({
+        success: false,
+        code: 403,
+        message: 'Only doctors or admins can mark an appointment as completed.',
+      });
+    }
+
+    if (!id || !mongoose.Types.ObjectId.isValid(id)) {
+      return res.status(400).json({
+        success: false,
+        code: 400,
+        message: 'Invalid appointment ID.',
+      });
+    }
+
+    const appointment = await Appointment.findById(id);
+    if (!appointment) {
+      return res.status(404).json({
+        success: false,
+        code: 404,
+        message: 'Appointment not found.',
+      });
+    }
+
+    if (role === 'doctor' && String(appointment.doctorId) !== String(userId)) {
+      return res.status(403).json({
+        success: false,
+        code: 403,
+        message: 'You are not authorized to complete another doctor’s appointment.',
+      });
+    }
+
+    const { appointment: updated } = await finalizeAppointmentAndNotify(appointment);
+
+    return res.status(200).json({
+      success: true,
+      message: 'Appointment marked as completed.',
+      data: updated,
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+/**
+ * POST /internal/appointments/:appointmentId/finalize
+ * Protected by verifyInternalService (for Consultation Service or internal callers).
+ */
+const finalizeAppointmentInternal = async (req, res, next) => {
+  try {
+    const { appointmentId } = req.params;
+    if (!appointmentId || !mongoose.Types.ObjectId.isValid(appointmentId)) {
+      return res.status(400).json({
+        success: false,
+        code: 400,
+        message: 'Invalid appointment ID.',
+      });
+    }
+
+    const appointment = await Appointment.findById(appointmentId);
+    if (!appointment) {
+      return res.status(404).json({
+        success: false,
+        code: 404,
+        message: 'Appointment not found.',
+      });
+    }
+
+    const { appointment: updated } = await finalizeAppointmentAndNotify(appointment);
+
+    return res.status(200).json({
+      success: true,
+      data: updated,
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+/**
+ * POST /internal/appointments/:appointmentId/review-submitted
+ * Protected by verifyInternalService.
+ * Marks the REVIEW_REQUEST notification as read & actioned after review submission.
+ */
+const markReviewSubmittedInternal = async (req, res, next) => {
+  try {
+    const { appointmentId } = req.params;
+    const { patientId } = req.body || {};
+
+    if (!appointmentId || !mongoose.Types.ObjectId.isValid(appointmentId)) {
+      return res.status(400).json({
+        success: false,
+        code: 400,
+        message: 'Invalid appointment ID.',
+      });
+    }
+
+    const updated = await notificationService.markReviewRequestActioned({
+      appointmentId,
+      patientId,
+    });
+
+    return res.status(200).json({
+      success: true,
+      data: {
+        updated: Boolean(updated),
+        notificationId: updated ? String(updated._id) : null,
+      },
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
 module.exports = {
   createAppointment,
   getHoldInternal,
   confirmPaymentInternal,
+  getReviewEligibilityInternal,
+  listCompletedAppointmentsInternal,
+  evaluateReviewEligibility,
+  finalizeAppointmentAndNotify,
+  completeAppointment,
+  finalizeAppointmentInternal,
+  markReviewSubmittedInternal,
   getAppointmentsByDoctor,
   getAppointmentsByPatient,
   cancelAppointment,
