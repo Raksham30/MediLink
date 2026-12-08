@@ -1,9 +1,11 @@
 import React from 'react';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { AuthProvider, useAuth } from './context/AuthContext';
+import { ReviewPromptProvider } from './context/ReviewPromptContext';
 import ProtectedRoute from './components/ProtectedRoute';
 
 import AuthPage from './pages/AuthPage';
+import PublicDoctorProfile from './pages/PublicDoctorProfile';
 import AdminDashboard from './pages/AdminDashboard';
 import HospitalDetail from './pages/HospitalDetail';
 import DoctorDashboard from './pages/DoctorDashboard';
@@ -34,9 +36,11 @@ export default function App() {
   return (
     <AuthProvider>
       <BrowserRouter>
-        <Routes>
-          {/* Public Auth Route */}
-          <Route path="/login" element={<AuthPage />} />
+        <ReviewPromptProvider>
+          <Routes>
+            {/* Public Auth & Doctor Profile Routes */}
+            <Route path="/login" element={<AuthPage />} />
+            <Route path="/doctors/:doctorId" element={<PublicDoctorProfile />} />
 
           {/* Admin Protected Routes */}
           <Route
@@ -103,7 +107,8 @@ export default function App() {
           {/* Root & Catch-all Redirect */}
           <Route path="/" element={<RootRedirect />} />
           <Route path="*" element={<RootRedirect />} />
-        </Routes>
+          </Routes>
+        </ReviewPromptProvider>
       </BrowserRouter>
     </AuthProvider>
   );

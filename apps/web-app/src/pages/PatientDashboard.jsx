@@ -1,11 +1,32 @@
 import React, { useEffect, useState } from 'react';
-import { useLocation } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import Navbar from '../components/Navbar';
 import BookingModal from '../components/BookingModal';
 import CancellationModal from '../components/CancellationModal';
+import {
+  DoctorRatingBadge,
+  PatientReviewActions,
+  ReviewModal,
+  ViewReviewModal,
+  EditReviewModal,
+  DeleteReviewModal,
+  isAppointmentEligibleForReview,
+  sortDoctorsByRating,
+} from '../components/reviews';
 import { authFetch } from '../utils/api';
 import { formatFeeDisplay, formatINR } from '../utils/currency';
+import {
+  createReview,
+  deleteReview,
+  editReview,
+  getMyReviews,
+} from '../utils/reviewsApi';
+import {
+  APPOINTMENTS_UPDATED_EVENT,
+  REVIEW_PUBLISHED_TOAST,
+  notifyAppointmentsUpdated,
+} from '../utils/reviewPromptLogic';
 import {
   User,
   Calendar,
@@ -70,6 +91,7 @@ export default function PatientDashboard() {
   const [selectedHospital, setSelectedHospital] = useState(null);
   const [selectedCategory, setSelectedCategory] = useState(null);
   const [selectedDoctor, setSelectedDoctor] = useState(null);
+  const [doctorSort, setDoctorSort] = useState('default');
 
   // ── Slot discovery & 5-minute hold booking state ────────────
   const [selectedDate, setSelectedDate] = useState(getTodayDateString());
@@ -96,6 +118,13 @@ export default function PatientDashboard() {
   const [payments, setPayments] = useState([]);
   const [loadingPayments, setLoadingPayments] = useState(false);
   const [paymentsError, setPaymentsError] = useState(null);
+
+  // ── Patient review history & modals ─────────────────────────
+  const [reviewsByAppointmentId, setReviewsByAppointmentId] = useState({});
+  const [reviewModalState, setReviewModalState] = useState(null);
+  const [reviewActionSubmitting, setReviewActionSubmitting] = useState(false);
+  const [reviewActionError, setReviewActionError] = useState(null);
+  const [reviewSuccessNotice, setReviewSuccessNotice] = useState(null);
 
   const handleCancellationSuccess = (_cancelledAppt) => {
     setCancellationSuccess('Appointment successfully cancelled. The reserved slot has been released.');
@@ -158,6 +187,7 @@ export default function PatientDashboard() {
       }
 
       setAppointments(data.data || []);
+      notifyAppointmentsUpdated({ source: 'appointments_refresh' });
     } catch (err) {
       if (err instanceof TypeError) {
         setAppointmentsError('Could not reach the Appointment service. Please check your connection or try again shortly.');
@@ -199,11 +229,42 @@ export default function PatientDashboard() {
     }
   };
 
+  const fetchMyReviewsBatch = async () => {
+    if (!user?.id || !accessToken) return;
+    try {
+      const data = await getMyReviews(
+        { page: 1, limit: 50 },
+        { accessToken, refreshAccessToken }
+      );
+      const nextMap = {};
+      for (const rev of data?.reviews || []) {
+        if (rev?.appointmentId) {
+          nextMap[rev.appointmentId] = rev;
+        }
+      }
+      setReviewsByAppointmentId(nextMap);
+    } catch {
+      // Non-blocking: appointment history remains usable even if reviews fail to load
+    }
+  };
+
   useEffect(() => {
     if (user?.id) {
       fetchAppointments();
       fetchPaymentHistory();
+      fetchMyReviewsBatch();
     }
+  }, [user?.id, accessToken]);
+
+  useEffect(() => {
+    if (!user?.id || !accessToken) return undefined;
+    const handleUpdated = (event) => {
+      if (event?.detail?.source !== 'appointments_refresh') {
+        fetchMyReviewsBatch();
+      }
+    };
+    window.addEventListener(APPOINTMENTS_UPDATED_EVENT, handleUpdated);
+    return () => window.removeEventListener(APPOINTMENTS_UPDATED_EVENT, handleUpdated);
   }, [user?.id, accessToken]);
 
   // ── Navigation helpers ───────────────────────────────────────
@@ -418,6 +479,116 @@ export default function PatientDashboard() {
     : displayedAppointments.slice(0, APPOINTMENTS_PREVIEW_COUNT);
   const hasMoreAppointments = displayedAppointments.length > APPOINTMENTS_PREVIEW_COUNT;
 
+  const doctorMetaById = {};
+  for (const hosp of hospitals) {
+    for (const doc of hosp.doctors || []) {
+      if (doc.doctorId && !doctorMetaById[doc.doctorId]) {
+        doctorMetaById[doc.doctorId] = {
+          doctorName: doc.name || 'Doctor',
+          specialization: doc.specialization || 'Consultation',
+          hospitalName: hosp.name || 'MediLink Hospital',
+        };
+      }
+    }
+  }
+
+  const closeReviewModal = () => {
+    if (reviewActionSubmitting) return;
+    setReviewModalState(null);
+    setReviewActionError(null);
+  };
+
+  const handleWriteReviewSubmit = async ({ rating, feedback, publicConsent }) => {
+    const targetAppt = reviewModalState?.appointment;
+    if (!targetAppt?._id) return;
+
+    setReviewActionSubmitting(true);
+    setReviewActionError(null);
+    try {
+      const data = await createReview(
+        {
+          appointmentId: targetAppt._id,
+          rating,
+          feedback,
+          publicConsent,
+        },
+        { accessToken, refreshAccessToken }
+      );
+      if (data?.review) {
+        setReviewsByAppointmentId((prev) => ({
+          ...prev,
+          [targetAppt._id]: data.review,
+        }));
+      }
+      setReviewModalState(null);
+      setReviewSuccessNotice(REVIEW_PUBLISHED_TOAST);
+      notifyAppointmentsUpdated({ source: 'review_created' });
+    } catch (err) {
+      const msg = err?.message || 'Failed to submit review. Please try again.';
+      setReviewActionError(msg);
+      throw new Error(msg);
+    } finally {
+      setReviewActionSubmitting(false);
+    }
+  };
+
+  const handleEditReviewSubmit = async ({ rating, feedback }) => {
+    const targetReview = reviewModalState?.review;
+    if (!targetReview?.id) return;
+
+    setReviewActionSubmitting(true);
+    setReviewActionError(null);
+    try {
+      const data = await editReview(
+        targetReview.id,
+        { rating, feedback },
+        { accessToken, refreshAccessToken }
+      );
+      if (data?.review) {
+        setReviewsByAppointmentId((prev) => ({
+          ...prev,
+          [data.review.appointmentId]: data.review,
+        }));
+      }
+      setReviewModalState(null);
+      setReviewSuccessNotice('Your review has been updated.');
+      notifyAppointmentsUpdated({ source: 'review_updated' });
+    } catch (err) {
+      const msg = err?.message || 'Failed to update review. Please try again.';
+      setReviewActionError(msg);
+      throw new Error(msg);
+    } finally {
+      setReviewActionSubmitting(false);
+    }
+  };
+
+  const handleDeleteReviewConfirm = async () => {
+    const targetReview = reviewModalState?.review;
+    const targetApptId =
+      targetReview?.appointmentId || reviewModalState?.appointment?._id;
+    if (!targetReview?.id) return;
+
+    setReviewActionSubmitting(true);
+    setReviewActionError(null);
+    try {
+      await deleteReview(targetReview.id, { accessToken, refreshAccessToken });
+      if (targetApptId) {
+        setReviewsByAppointmentId((prev) => {
+          const next = { ...prev };
+          delete next[targetApptId];
+          return next;
+        });
+      }
+      setReviewModalState(null);
+      setReviewSuccessNotice('Your review has been deleted.');
+      notifyAppointmentsUpdated({ source: 'review_deleted' });
+    } catch (err) {
+      setReviewActionError(err?.message || 'Failed to delete review. Please try again.');
+    } finally {
+      setReviewActionSubmitting(false);
+    }
+  };
+
   return (
     <div className="app-layout">
       <Navbar />
@@ -613,9 +784,34 @@ export default function PatientDashboard() {
           {step === STEP.DOCTORS && selectedHospital && selectedCategory && (
             <>
               <BackBar onBack={() => backTo(STEP.CATEGORIES)} label="Back to Categories" />
-              <h3 style={{ fontSize: '1rem', fontWeight: 700, color: 'var(--slate-800)', marginBottom: '1rem' }}>
-                {selectedCategory} — Choose a Doctor
-              </h3>
+              <div
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  flexWrap: 'wrap',
+                  gap: '0.75rem',
+                  marginBottom: '1rem',
+                }}
+              >
+                <h3 style={{ fontSize: '1rem', fontWeight: 700, color: 'var(--slate-800)', margin: 0 }}>
+                  {selectedCategory} — Choose a Doctor
+                </h3>
+                {doctorsInCategory.length > 1 && (
+                  <label style={{ fontSize: '0.8125rem', color: 'var(--slate-600)', fontWeight: 600 }}>
+                    Sort:{' '}
+                    <select
+                      value={doctorSort}
+                      onChange={(e) => setDoctorSort(e.target.value)}
+                      className="form-select"
+                      style={{ display: 'inline-block', width: 'auto', padding: '0.3rem 0.5rem', fontSize: '0.8125rem' }}
+                    >
+                      <option value="default">Default</option>
+                      <option value="highest_rated">Highest Rated</option>
+                    </select>
+                  </label>
+                )}
+              </div>
 
               {doctorsInCategory.length === 0 ? (
                 <div className="placeholder-box" style={{ minHeight: '140px' }}>
@@ -629,7 +825,10 @@ export default function PatientDashboard() {
                 </div>
               ) : (
                 <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(260px, 1fr))', gap: '1rem' }}>
-                  {doctorsInCategory.map((doctor) => {
+                  {(doctorSort === 'highest_rated'
+                    ? sortDoctorsByRating(doctorsInCategory)
+                    : doctorsInCategory
+                  ).map((doctor) => {
                     const docFee =
                       doctor.effectiveFee !== undefined && doctor.effectiveFee !== null
                         ? doctor.effectiveFee
@@ -653,12 +852,23 @@ export default function PatientDashboard() {
                           <div>
                             <div style={{ fontWeight: 700, color: 'var(--slate-900)' }}>{doctor.name}</div>
                             <div style={{ fontSize: '0.8125rem', color: 'var(--slate-500)' }}>{doctor.specialization}</div>
+                            <div style={{ marginTop: '0.25rem' }}>
+                              <DoctorRatingBadge ratingSummary={doctor.ratingSummary} size={13} />
+                            </div>
                           </div>
                         </div>
-                        <div style={{ textAlign: 'right', flexShrink: 0 }}>
+                        <div style={{ textAlign: 'right', flexShrink: 0, display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: '0.35rem' }}>
                           <span className="badge doctor" style={{ fontSize: '0.75rem', textTransform: 'none' }}>
                             {formatFeeDisplay(docFee)}
                           </span>
+                          <Link
+                            to={`/doctors/${encodeURIComponent(doctor.doctorId)}`}
+                            onClick={(e) => e.stopPropagation()}
+                            className="review-link"
+                            style={{ fontSize: '0.75rem' }}
+                          >
+                            View Reviews
+                          </Link>
                         </div>
                       </div>
                     );
@@ -697,6 +907,9 @@ export default function PatientDashboard() {
                   </div>
                   <div style={{ fontSize: '0.875rem', color: 'var(--primary-700)', fontWeight: 600, marginBottom: '0.375rem' }}>
                     {selectedDoctor.specialization}
+                  </div>
+                  <div style={{ marginBottom: '0.375rem' }}>
+                    <DoctorRatingBadge ratingSummary={selectedDoctor.ratingSummary} size={14} />
                   </div>
                   <div style={{ display: 'flex', alignItems: 'center', gap: '0.375rem', color: 'var(--slate-500)', fontSize: '0.875rem' }}>
                     <Building2 size={15} />
@@ -1253,24 +1466,89 @@ export default function PatientDashboard() {
                           </div>
                         </td>
                         <td style={{ textAlign: 'right' }}>
-                          {appt.status === 'scheduled' ? (
-                            <button
-                              type="button"
-                              className="btn btn-danger btn-sm"
-                              style={{
-                                padding: '0.25rem 0.625rem',
-                                fontSize: '0.75rem',
-                                fontWeight: 600,
-                              }}
-                              onClick={() => setCancellingAppointment(appt)}
-                            >
-                              Cancel
-                            </button>
-                          ) : (
-                            <span style={{ fontSize: '0.75rem', color: 'var(--slate-400)' }}>
-                              —
-                            </span>
-                          )}
+                          {(() => {
+                            const existingReview = reviewsByAppointmentId[appt._id] || null;
+                            const docMeta = doctorMetaById[appt.doctorId] || null;
+                            const canCancel = appt.status === 'scheduled';
+                            const hasReviewUi =
+                              Boolean(existingReview) || isAppointmentEligibleForReview(appt);
+
+                            if (!canCancel && !hasReviewUi) {
+                              return (
+                                <span style={{ fontSize: '0.75rem', color: 'var(--slate-400)' }}>
+                                  —
+                                </span>
+                              );
+                            }
+
+                            return (
+                              <div
+                                style={{
+                                  display: 'inline-flex',
+                                  alignItems: 'center',
+                                  justifyContent: 'flex-end',
+                                  gap: '0.5rem',
+                                  flexWrap: 'wrap',
+                                }}
+                              >
+                                {canCancel && (
+                                  <button
+                                    type="button"
+                                    className="btn btn-danger btn-sm"
+                                    style={{
+                                      padding: '0.25rem 0.625rem',
+                                      fontSize: '0.75rem',
+                                      fontWeight: 600,
+                                    }}
+                                    onClick={() => setCancellingAppointment(appt)}
+                                  >
+                                    Cancel
+                                  </button>
+                                )}
+                                <PatientReviewActions
+                                  appointment={appt}
+                                  review={existingReview}
+                                  doctorMeta={docMeta}
+                                  onWriteReview={(a, meta) => {
+                                    setReviewActionError(null);
+                                    setReviewModalState({
+                                      mode: 'write',
+                                      appointment: a,
+                                      review: null,
+                                      doctorMeta: meta,
+                                    });
+                                  }}
+                                  onViewReview={(rev, a, meta) => {
+                                    setReviewActionError(null);
+                                    setReviewModalState({
+                                      mode: 'view',
+                                      appointment: a,
+                                      review: rev,
+                                      doctorMeta: meta,
+                                    });
+                                  }}
+                                  onEditReview={(rev, a, meta) => {
+                                    setReviewActionError(null);
+                                    setReviewModalState({
+                                      mode: 'edit',
+                                      appointment: a,
+                                      review: rev,
+                                      doctorMeta: meta,
+                                    });
+                                  }}
+                                  onDeleteReview={(rev, a, meta) => {
+                                    setReviewActionError(null);
+                                    setReviewModalState({
+                                      mode: 'delete',
+                                      appointment: a,
+                                      review: rev,
+                                      doctorMeta: meta,
+                                    });
+                                  }}
+                                />
+                              </div>
+                            );
+                          })()}
                         </td>
                       </tr>
                     ))}
@@ -1451,6 +1729,91 @@ export default function PatientDashboard() {
           user={user}
           token={accessToken}
         />
+      )}
+
+      {/* Patient Appointment History Review Modals */}
+      {reviewModalState?.mode === 'write' && (
+        <ReviewModal
+          isOpen
+          onClose={closeReviewModal}
+          onMaybeLater={closeReviewModal}
+          onSubmit={handleWriteReviewSubmit}
+          doctorName={reviewModalState.doctorMeta?.doctorName || 'Doctor'}
+          specialization={reviewModalState.doctorMeta?.specialization || 'Consultation'}
+          hospitalName={reviewModalState.doctorMeta?.hospitalName || 'MediLink Hospital'}
+          consultationDate={
+            reviewModalState.appointment?.completedAt || reviewModalState.appointment?.date
+          }
+          isSubmitting={reviewActionSubmitting}
+          error={reviewActionError}
+        />
+      )}
+
+      <ViewReviewModal
+        isOpen={reviewModalState?.mode === 'view'}
+        onClose={closeReviewModal}
+        review={reviewModalState?.review}
+        doctorMeta={reviewModalState?.doctorMeta}
+        appointment={reviewModalState?.appointment}
+      />
+
+      <EditReviewModal
+        isOpen={reviewModalState?.mode === 'edit'}
+        onClose={closeReviewModal}
+        review={reviewModalState?.review}
+        doctorMeta={reviewModalState?.doctorMeta}
+        onSubmit={handleEditReviewSubmit}
+        isSubmitting={reviewActionSubmitting}
+        error={reviewActionError}
+      />
+
+      <DeleteReviewModal
+        isOpen={reviewModalState?.mode === 'delete'}
+        onClose={closeReviewModal}
+        onConfirm={handleDeleteReviewConfirm}
+        review={reviewModalState?.review}
+        doctorMeta={reviewModalState?.doctorMeta}
+        isDeleting={reviewActionSubmitting}
+        error={reviewActionError}
+      />
+
+      {reviewSuccessNotice && (
+        <div
+          role="status"
+          aria-live="polite"
+          style={{
+            position: 'fixed',
+            bottom: '1.25rem',
+            left: '1.25rem',
+            zIndex: 1100,
+            background: '#065f46',
+            color: '#ffffff',
+            padding: '0.8rem 1rem',
+            borderRadius: '12px',
+            boxShadow: '0 10px 25px rgba(6, 78, 59, 0.25)',
+            display: 'flex',
+            alignItems: 'center',
+            gap: '0.65rem',
+            fontSize: '0.875rem',
+            fontWeight: 600,
+          }}
+        >
+          <span>{reviewSuccessNotice}</span>
+          <button
+            type="button"
+            onClick={() => setReviewSuccessNotice(null)}
+            style={{
+              background: 'transparent',
+              border: 0,
+              color: '#d1fae5',
+              cursor: 'pointer',
+              fontWeight: 700,
+            }}
+            aria-label="Dismiss notice"
+          >
+            ×
+          </button>
+        </div>
       )}
     </div>
   );

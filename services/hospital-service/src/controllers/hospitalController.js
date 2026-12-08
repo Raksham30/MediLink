@@ -8,6 +8,7 @@ const {
   syncCategoriesAndDepartments,
   formatHospitalWithPricing,
 } = require('../utils/pricing');
+const { attachDoctorRatingSummaries } = require('../utils/doctorRatings');
 
 /**
  * Helper to verify that an authenticated admin owns the target hospital
@@ -39,6 +40,7 @@ const getAllHospitals = async (req, res, next) => {
   try {
     const hospitals = await Hospital.find({});
     const formatted = hospitals.map(formatHospitalWithPricing);
+    await attachDoctorRatingSummaries(formatted);
     res.status(200).json({
       success: true,
       count: formatted.length,
@@ -56,6 +58,10 @@ const getAllHospitals = async (req, res, next) => {
  */
 const getPublicHospitals = async (req, res, next) => {
   try {
+    const sortParam =
+      typeof req.query.sort === 'string' ? req.query.sort.trim().toLowerCase() : '';
+    const sortByRating = sortParam === 'highest_rated' || sortParam === 'rating';
+
     // Explicitly exclude adminId — this is the "public/patient" view.
     const hospitals = await Hospital.find({}).select('-adminId');
     const formatted = hospitals.map((h) => {
@@ -63,6 +69,8 @@ const getPublicHospitals = async (req, res, next) => {
       delete obj.adminId;
       return obj;
     });
+
+    await attachDoctorRatingSummaries(formatted, { sortByRating });
 
     res.status(200).json({
       success: true,
@@ -91,9 +99,12 @@ const getHospitalById = async (req, res, next) => {
       });
     }
 
+    const formatted = formatHospitalWithPricing(hospital);
+    await attachDoctorRatingSummaries(formatted);
+
     res.status(200).json({
       success: true,
-      data: formatHospitalWithPricing(hospital),
+      data: formatted,
     });
   } catch (error) {
     if (error.kind === 'ObjectId' || error.name === 'CastError') {
@@ -125,9 +136,12 @@ const getHospitalByDoctorId = async (req, res, next) => {
       });
     }
 
+    const formatted = formatHospitalWithPricing(hospital);
+    await attachDoctorRatingSummaries(formatted);
+
     res.status(200).json({
       success: true,
-      data: formatHospitalWithPricing(hospital),
+      data: formatted,
     });
   } catch (error) {
     next(error);
@@ -152,6 +166,7 @@ const getHospitalsByAdminId = async (req, res, next) => {
 
     const hospitals = await Hospital.find({ adminId });
     const formatted = hospitals.map(formatHospitalWithPricing);
+    await attachDoctorRatingSummaries(formatted);
 
     res.status(200).json({
       success: true,

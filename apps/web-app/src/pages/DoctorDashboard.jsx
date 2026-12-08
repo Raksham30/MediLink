@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { useAuth } from '../context/AuthContext';
 import Navbar from '../components/Navbar';
 import CancellationModal from '../components/CancellationModal';
+import { DoctorReviewsDashboard } from '../components/reviews';
 import {
   Building2,
   Calendar,
@@ -469,6 +470,8 @@ export default function DoctorDashboard() {
           </>
         )}
       </div>
+
+      <DoctorReviewsDashboard />
       </main>
 
       {/* Appointment Cancellation Modal */}

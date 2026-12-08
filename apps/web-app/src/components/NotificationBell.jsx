@@ -1,5 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useAuth } from '../context/AuthContext';
+import { useReviewPrompt } from '../context/ReviewPromptContext';
+import { notifyAppointmentsUpdated } from '../utils/reviewPromptLogic';
 import {
   Bell,
   CheckCircle,
@@ -17,12 +19,14 @@ const APPOINTMENT_API_URL = import.meta.env.VITE_APPOINTMENT_API_URL || 'http://
 
 export default function NotificationBell() {
   const { user } = useAuth();
+  const { openReviewForNotification } = useReviewPrompt() || {};
   const [notifications, setNotifications] = useState([]);
   const [unreadCount, setUnreadCount] = useState(0);
   const [isOpen, setIsOpen] = useState(false);
   const [loading, setLoading] = useState(false);
   const [filter, setFilter] = useState('all'); // 'all' | 'unread'
   const dropdownRef = useRef(null);
+  const seenReviewNotifIdsRef = useRef(new Set());
 
   const fetchNotifications = async () => {
     if (!user?.id) return;
@@ -32,8 +36,25 @@ export default function NotificationBell() {
       if (!res.ok) return;
       const data = await res.json();
       if (data.success) {
-        setNotifications(data.data || []);
+        const list = data.data || [];
+        setNotifications(list);
         setUnreadCount(data.unreadCount || 0);
+
+        // Signal review prompt eligibility refresh when a new REVIEW_REQUEST arrives
+        let hasNewReviewRequest = false;
+        for (const notif of list) {
+          if (
+            notif.type === 'REVIEW_REQUEST' &&
+            !notif.read &&
+            !seenReviewNotifIdsRef.current.has(notif._id)
+          ) {
+            seenReviewNotifIdsRef.current.add(notif._id);
+            hasNewReviewRequest = true;
+          }
+        }
+        if (hasNewReviewRequest) {
+          notifyAppointmentsUpdated({ source: 'notification_poll' });
+        }
       }
     } catch (err) {
       // Background poll failure handled gracefully
@@ -470,12 +491,18 @@ export default function NotificationBell() {
               filteredNotifications.map((n) => (
                 <div
                   key={n._id}
-                  onClick={() => !n.read && markAsRead(n._id)}
+                  onClick={() => {
+                    if (!n.read) markAsRead(n._id);
+                    if (n.type === 'REVIEW_REQUEST' && typeof openReviewForNotification === 'function') {
+                      setIsOpen(false);
+                      openReviewForNotification(n);
+                    }
+                  }}
                   style={{
                     padding: '0.75rem 1rem',
                     borderBottom: '1px solid var(--slate-100)',
                     background: n.read ? '#ffffff' : 'rgba(236, 253, 245, 0.4)',
-                    cursor: n.read ? 'default' : 'pointer',
+                    cursor: !n.read || n.type === 'REVIEW_REQUEST' ? 'pointer' : 'default',
                     display: 'flex',
                     gap: '0.75rem',
                     alignItems: 'flex-start',

@@ -11,7 +11,7 @@
     "migrate:ratings": "node src/scripts/migrateRatingSummaries.js",
     "reconcile:ratings": "node src/scripts/reconcileRatings.js",
     "dev:seed": "npm run seed:hospital && npm run dev",
-    "test": "node --test --test-concurrency=1 tests/pricing.test.js tests/reviewsData.test.js tests/publicReviews.test.js tests/patientReviews.test.js tests/moderation.test.js"
+    "test": "node --test --test-concurrency=1 tests/pricing.test.js tests/reviewsData.test.js tests/publicReviews.test.js tests/patientReviews.test.js tests/moderation.test.js tests/doctorRatings.test.js tests/doctorDashboardReviews.test.js tests/reviewSecurityAndValidation.test.js"
   },
   "dependencies": {
     "cors": "^2.8.5",

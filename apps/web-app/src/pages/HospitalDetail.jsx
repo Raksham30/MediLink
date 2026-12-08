@@ -4,6 +4,7 @@ import { useAuth } from '../context/AuthContext';
 import Navbar from '../components/Navbar';
 import AddDoctorModal from '../components/AddDoctorModal';
 import { authFetch } from '../utils/api';
+import { DoctorRatingBadge } from '../components/reviews';
 import {
   formatFeeDisplay,
   formatINR,
@@ -817,7 +818,10 @@ export default function HospitalDetail() {
                                   }}>
                                     {doctor.name ? doctor.name.charAt(0) : 'D'}
                                   </div>
-                                  <span>{doctor.name}</span>
+                                  <div>
+                                    <div>{doctor.name}</div>
+                                    <DoctorRatingBadge ratingSummary={doctor.ratingSummary} size={12} />
+                                  </div>
                                 </div>
                               </td>
                               <td>

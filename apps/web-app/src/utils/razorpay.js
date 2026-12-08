@@ -1,4 +1,10 @@
+import { setWorkflowBlocked } from './reviewBlocking.js';
+
 const RAZORPAY_CHECKOUT_URL = 'https://checkout.razorpay.com/v1/checkout.js';
+
+export function setRazorpayCheckoutActive(active) {
+  setWorkflowBlocked('razorpay_checkout', Boolean(active));
+}
 
 let loadingPromise = null;
 

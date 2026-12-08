@@ -45,6 +45,7 @@ const doctorRatingSummarySchema = new mongoose.Schema(
 );
 
 doctorRatingSummarySchema.index({ doctorId: 1 }, { unique: true });
+doctorRatingSummarySchema.index({ averageRating: -1, totalReviews: -1 });
 
 const DoctorRatingSummary = mongoose.model(
   'DoctorRatingSummary',

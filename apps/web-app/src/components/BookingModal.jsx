@@ -4,6 +4,8 @@ import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { authFetch } from '../utils/api';
 import { formatFeeDisplay } from '../utils/currency';
+import { setWorkflowBlocked } from '../utils/reviewBlocking';
+import { DoctorRatingBadge } from './reviews/index.js';
 import {
   Calendar,
   Clock,
@@ -60,15 +62,17 @@ export default function BookingModal({
     }
   }, [patient?.name]);
 
-  // Lock both body and html background scrolling when modal is open
+  // Lock both body and html background scrolling when modal is open, and block review prompts
   useEffect(() => {
     if (!isOpen) return;
+    setWorkflowBlocked('booking_modal', true);
     const prevBodyOverflow = document.body.style.overflow;
     const prevHtmlOverflow = document.documentElement.style.overflow;
     document.body.style.overflow = 'hidden';
     document.documentElement.style.overflow = 'hidden';
 
     return () => {
+      setWorkflowBlocked('booking_modal', false);
       document.body.style.overflow = prevBodyOverflow;
       document.documentElement.style.overflow = prevHtmlOverflow;
     };
@@ -410,6 +414,9 @@ export default function BookingModal({
                   }}
                 >
                   {doctor?.specialization || 'General Medicine'}
+                </div>
+                <div style={{ marginTop: '0.25rem' }}>
+                  <DoctorRatingBadge ratingSummary={doctor?.ratingSummary} size={13} />
                 </div>
               </div>
             </div>

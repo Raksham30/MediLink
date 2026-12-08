@@ -4,7 +4,7 @@ import { useAuth } from '../context/AuthContext';
 import Navbar from '../components/Navbar';
 import { authFetch } from '../utils/api';
 import { formatINR } from '../utils/currency';
-import { loadRazorpayScript } from '../utils/razorpay';
+import { loadRazorpayScript, setRazorpayCheckoutActive } from '../utils/razorpay';
 import {
   Calendar,
   Clock,
@@ -98,6 +98,13 @@ export default function CheckoutPage() {
   const minutes = Math.floor(timeLeft / 60);
   const seconds = timeLeft % 60;
   const formattedTime = `${String(minutes).padStart(2, '0')}:${String(seconds).padStart(2, '0')}`;
+
+  // Ensure Razorpay blocking flag is cleared if user leaves checkout
+  useEffect(() => {
+    return () => {
+      setRazorpayCheckoutActive(false);
+    };
+  }, []);
 
   // Close Razorpay modal if hold expires while user hasn't paid yet
   useEffect(() => {
@@ -240,6 +247,7 @@ export default function CheckoutPage() {
 
     isSubmittingRef.current = true;
     setSubmitting(true);
+    setRazorpayCheckoutActive(true);
 
     try {
       const res = await authFetch(
@@ -287,6 +295,7 @@ export default function CheckoutPage() {
       }
     } finally {
       isSubmittingRef.current = false;
+      setRazorpayCheckoutActive(false);
       setSubmitting(false);
     }
   };
@@ -369,6 +378,7 @@ export default function CheckoutPage() {
         setError(err.message);
       }
     } finally {
+      setRazorpayCheckoutActive(false);
       setVerifying(false);
     }
   };
@@ -393,6 +403,7 @@ export default function CheckoutPage() {
 
     isSubmittingRef.current = true;
     setSubmitting(true);
+    setRazorpayCheckoutActive(true);
 
     try {
       // 1. Create or reuse Razorpay order on backend
@@ -445,6 +456,7 @@ export default function CheckoutPage() {
           ondismiss: function () {
             razorpayModalRef.current = null;
             isSubmittingRef.current = false;
+            setRazorpayCheckoutActive(false);
             setSubmitting(false);
             setPaymentInfoMessage(
               'Payment checkout was closed. You can safely retry payment before your reservation expires.'
@@ -457,6 +469,7 @@ export default function CheckoutPage() {
       razorpayModalRef.current = checkout;
 
       checkout.on('payment.failed', function (response) {
+        setRazorpayCheckoutActive(false);
         const desc =
           response?.error?.description ||
           response?.error?.reason ||
@@ -473,6 +486,7 @@ export default function CheckoutPage() {
         setError(err.message);
       }
       isSubmittingRef.current = false;
+      setRazorpayCheckoutActive(false);
       setSubmitting(false);
       return;
     }
