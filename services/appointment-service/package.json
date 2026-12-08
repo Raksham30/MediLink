@@ -7,6 +7,7 @@
     "start": "node src/server.js",
     "dev": "nodemon src/server.js",
     "migrate:completed-at": "node src/scripts/migrateCompletedAt.js",
+    "migrate:identity": "node src/scripts/migrateAppointmentIdentity.js",
     "test": "node --test --test-concurrency=1 tests/booking.test.js tests/cancellation.test.js tests/notification.test.js tests/reviewEligibility.test.js tests/reviewNotification.test.js"
   },
   "dependencies": {

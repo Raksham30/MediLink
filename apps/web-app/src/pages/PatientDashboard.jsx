@@ -2,7 +2,9 @@ import React, { useEffect, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import Navbar from '../components/Navbar';
+import HospitalDiscoverySection from '../components/HospitalDiscoverySection';
 import BookingModal from '../components/BookingModal';
+import { fetchHospitalDetailById } from '../utils/locationsApi';
 import CancellationModal from '../components/CancellationModal';
 import {
   DoctorRatingBadge,
@@ -70,7 +72,9 @@ export default function PatientDashboard() {
   const { user, accessToken, refreshAccessToken } = useAuth();
   const location = useLocation();
 
-  // Pick up success notification if returning from checkout
+  const [preselectedDependent, setPreselectedDependent] = useState(null);
+
+  // Pick up success notification or preselected dependent if returning from checkout / family members
   useEffect(() => {
     if (location.state?.bookingSuccess) {
       setBookingSuccess(location.state.bookingSuccess);
@@ -78,6 +82,10 @@ export default function PatientDashboard() {
         fetchAppointments();
         fetchPaymentHistory();
       }
+      window.history.replaceState({}, document.title);
+    }
+    if (location.state?.preselectedDependent) {
+      setPreselectedDependent(location.state.preselectedDependent);
       window.history.replaceState({}, document.title);
     }
   }, [location.state, user?.id]);
@@ -108,6 +116,7 @@ export default function PatientDashboard() {
   // ── This patient's existing appointments & cancellation state ──
   const [appointments, setAppointments] = useState([]);
   const [appointmentsTab, setAppointmentsTab] = useState('upcoming'); // 'upcoming' | 'all' | 'past'
+  const [patientTypeFilter, setPatientTypeFilter] = useState('ALL'); // 'ALL' | 'SELF' | 'DEPENDENT'
   const [loadingAppointments, setLoadingAppointments] = useState(true);
   const [appointmentsError, setAppointmentsError] = useState(null);
   const [cancellingAppointment, setCancellingAppointment] = useState(null);
@@ -267,12 +276,33 @@ export default function PatientDashboard() {
     return () => window.removeEventListener(APPOINTMENTS_UPDATED_EVENT, handleUpdated);
   }, [user?.id, accessToken]);
 
+  const [selectingHospitalId, setSelectingHospitalId] = useState(null);
+
   // ── Navigation helpers ───────────────────────────────────────
-  const chooseHospital = (hospital) => {
-    setSelectedHospital(hospital);
-    setSelectedCategory(null);
-    setSelectedDoctor(null);
-    setStep(STEP.CATEGORIES);
+  const chooseHospital = async (hospitalOrCard) => {
+    if (Array.isArray(hospitalOrCard?.doctors)) {
+      setSelectedHospital(hospitalOrCard);
+      setSelectedCategory(null);
+      setSelectedDoctor(null);
+      setStep(STEP.CATEGORIES);
+      return;
+    }
+
+    const targetId = hospitalOrCard?.id || hospitalOrCard?._id;
+    if (!targetId) return;
+    setSelectingHospitalId(targetId);
+    setHospitalsError(null);
+    try {
+      const fullHospital = await fetchHospitalDetailById(targetId);
+      setSelectedHospital(fullHospital);
+      setSelectedCategory(null);
+      setSelectedDoctor(null);
+      setStep(STEP.CATEGORIES);
+    } catch (err) {
+      setHospitalsError(err.message || 'Could not load hospital doctors.');
+    } finally {
+      setSelectingHospitalId(null);
+    }
   };
 
   const chooseCategory = (category) => {
@@ -467,12 +497,22 @@ export default function PatientDashboard() {
     (a, b) => new Date(b.date) - new Date(a.date)
   );
 
-  const displayedAppointments =
+  const baseDisplayedAppointments =
     appointmentsTab === 'upcoming'
       ? upcomingAppointments
       : appointmentsTab === 'past'
       ? pastAppointments
       : allSortedAppointments;
+
+  const displayedAppointments = baseDisplayedAppointments.filter((appt) => {
+    if (patientTypeFilter === 'SELF') {
+      return (appt.patientType || 'SELF') === 'SELF';
+    }
+    if (patientTypeFilter === 'DEPENDENT') {
+      return appt.patientType === 'DEPENDENT';
+    }
+    return true;
+  });
 
   const visibleAppointments = showAllAppointments
     ? displayedAppointments
@@ -605,19 +645,65 @@ export default function PatientDashboard() {
 
         {/* Patient Profile Card */}
         <div className="card" style={{ marginBottom: '1.75rem' }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', marginBottom: '1.25rem' }}>
-            <div className="stat-icon-wrapper" style={{ backgroundColor: 'var(--info-50)', color: 'var(--info-700)', width: '40px', height: '40px' }}>
-              <User size={22} />
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '0.75rem', marginBottom: '1.25rem' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
+              <div className="stat-icon-wrapper" style={{ backgroundColor: 'var(--info-50)', color: 'var(--info-700)', width: '40px', height: '40px' }}>
+                <User size={22} />
+              </div>
+              <div>
+                <h2 style={{ fontSize: '1.25rem', fontWeight: 700, color: 'var(--slate-900)' }}>
+                  Account Information
+                </h2>
+                <p style={{ fontSize: '0.8125rem', color: 'var(--slate-500)' }}>
+                  Registered MediLink Patient Profile
+                </p>
+              </div>
             </div>
-            <div>
-              <h2 style={{ fontSize: '1.25rem', fontWeight: 700, color: 'var(--slate-900)' }}>
-                Account Information
-              </h2>
-              <p style={{ fontSize: '0.8125rem', color: 'var(--slate-500)' }}>
-                Registered MediLink Patient Profile
-              </p>
+            <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
+              <Link
+                to="/patient/profile"
+                className="btn btn-outline-primary btn-sm"
+                style={{ textDecoration: 'none' }}
+              >
+                My Profile
+              </Link>
+              <Link
+                to="/patient/medical-records"
+                className="btn btn-outline-primary btn-sm"
+                style={{ textDecoration: 'none' }}
+              >
+                My Medical Records
+              </Link>
+              <Link
+                to="/patient/medical-records/reports"
+                className="btn btn-outline-primary btn-sm"
+                style={{ textDecoration: 'none' }}
+              >
+                Medical Reports
+              </Link>
+              <Link
+                to="/patient/family-members"
+                className="btn btn-outline-primary btn-sm"
+                style={{ textDecoration: 'none' }}
+              >
+                Friends &amp; Family
+              </Link>
             </div>
           </div>
+          {preselectedDependent && (
+            <div className="alert alert-info" style={{ marginBottom: '1rem', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <span>
+                Booking for: <strong>{preselectedDependent.fullName}</strong> ({preselectedDependent.relationship})
+              </span>
+              <button
+                type="button"
+                className="review-link"
+                onClick={() => setPreselectedDependent(null)}
+              >
+                Clear
+              </button>
+            </div>
+          )}
 
           <div style={{
             display: 'grid',
@@ -676,62 +762,16 @@ export default function PatientDashboard() {
           {/* Step: Hospitals */}
           {step === STEP.HOSPITALS && (
             <>
-              {loadingHospitals ? (
-                <p style={{ color: 'var(--slate-500)' }}>Loading available hospitals...</p>
-              ) : hospitalsError ? (
-                <div className="alert alert-error" style={{ margin: 0 }}>
+              {hospitalsError && (
+                <div className="alert alert-error" style={{ marginBottom: '1rem' }}>
                   <AlertCircle size={18} style={{ flexShrink: 0 }} />
                   <div>{hospitalsError}</div>
                 </div>
-              ) : hospitals.length === 0 ? (
-                <div className="placeholder-box" style={{ minHeight: '160px' }}>
-                  <div className="placeholder-icon">
-                    <Building2 size={24} />
-                  </div>
-                  <div className="placeholder-title">No Hospitals Available</div>
-                  <p className="placeholder-text">
-                    There are no hospitals on the platform yet. Please check back later.
-                  </p>
-                </div>
-              ) : (
-                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(300px, 1fr))', gap: '1.25rem' }}>
-                  {hospitals.map((hospital) => (
-                    <div
-                      key={hospital._id}
-                      className="card card-clickable"
-                      onClick={() => chooseHospital(hospital)}
-                      style={{ display: 'flex', flexDirection: 'column', justifyContent: 'space-between' }}
-                    >
-                      <div>
-                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '0.75rem', marginBottom: '0.75rem' }}>
-                          <h3 style={{ fontSize: '1.0625rem', fontWeight: 700, color: 'var(--slate-900)' }}>
-                            {hospital.name}
-                          </h3>
-                          <span className="badge doctor" style={{ whiteSpace: 'nowrap' }}>
-                            {hospital.doctors?.length || 0} Doctor{hospital.doctors?.length !== 1 ? 's' : ''}
-                          </span>
-                        </div>
-
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '0.375rem', color: 'var(--slate-500)', fontSize: '0.875rem', marginBottom: '0.625rem' }}>
-                          <MapPin size={16} style={{ flexShrink: 0 }} />
-                          <span>{hospital.address || 'Address not specified'}</span>
-                        </div>
-
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '0.375rem', color: 'var(--primary-700)', fontSize: '0.8125rem', fontWeight: 700, marginBottom: '0.875rem' }}>
-                          <IndianRupee size={14} />
-                          <span>Default Consultation Fee: {formatFeeDisplay(hospital.defaultFee ?? 200)}</span>
-                        </div>
-
-                        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.375rem' }}>
-                          {(hospital.departments || []).map((dept) => (
-                            <span key={dept} className="badge department">{dept}</span>
-                          ))}
-                        </div>
-                      </div>
-                    </div>
-                  ))}
-                </div>
               )}
+              <HospitalDiscoverySection
+                onSelectHospital={chooseHospital}
+                selectingHospitalId={selectingHospitalId}
+              />
             </>
           )}
 
@@ -937,6 +977,15 @@ export default function PatientDashboard() {
               </div>
 
               {/* Success Notification */}
+              {selectedHospital?.isDemo && (
+                <div className="alert alert-warning" style={{ marginBottom: '1rem' }}>
+                  <AlertCircle size={18} style={{ flexShrink: 0 }} />
+                  <div>
+                    This is a demonstration hospital. Appointments are for testing purposes only and do not provide real medical services.
+                  </div>
+                </div>
+              )}
+
               {bookingSuccess && (
                 <div className="alert alert-success" style={{ marginBottom: '1.5rem' }}>
                   <CheckCircle size={18} style={{ flexShrink: 0 }} />
@@ -1351,6 +1400,27 @@ export default function PatientDashboard() {
             </button>
           </div>
 
+          {/* Identity Filter: All / My Appointments / Friends & Family */}
+          <div style={{ display: 'flex', gap: '0.5rem', marginBottom: '1rem', flexWrap: 'wrap' }}>
+            {[
+              { key: 'ALL', label: 'All' },
+              { key: 'SELF', label: 'My Appointments' },
+              { key: 'DEPENDENT', label: 'Friends & Family' },
+            ].map((item) => (
+              <button
+                key={item.key}
+                type="button"
+                className={`btn btn-sm ${patientTypeFilter === item.key ? 'btn-primary' : 'btn-secondary'}`}
+                onClick={() => {
+                  setPatientTypeFilter(item.key);
+                  setShowAllAppointments(false);
+                }}
+              >
+                {item.label}
+              </button>
+            ))}
+          </div>
+
           {cancellationSuccess && (
             <div
               className="alert alert-success"
@@ -1436,8 +1506,16 @@ export default function PatientDashboard() {
                         </td>
                         <td>
                           <div style={{ fontWeight: 600, color: 'var(--slate-800)' }}>
-                            {appt.patientName || user?.name}
+                            {appt.patientSnapshot?.fullName || appt.patientName || user?.name}
                           </div>
+                          {appt.patientType === 'DEPENDENT' && (
+                            <div style={{ marginTop: '0.2rem' }}>
+                              <span className="badge department" style={{ fontSize: '0.7rem', textTransform: 'none' }}>
+                                Booked for: {appt.patientSnapshot?.fullName || appt.patientName}
+                                {appt.patientSnapshot?.relationship ? ` (${appt.patientSnapshot.relationship})` : ''}
+                              </span>
+                            </div>
+                          )}
                           {appt.issueDescription && (
                             <div style={{ fontSize: '0.75rem', color: 'var(--slate-500)', fontStyle: 'italic', marginTop: '0.1rem' }}>
                               {appt.issueDescription}
@@ -1709,6 +1787,7 @@ export default function PatientDashboard() {
           patient={user}
           doctor={selectedDoctor}
           hospital={selectedHospital}
+          initialDependent={preselectedDependent}
           onConfirmed={handleBookingConfirmed}
           onExpired={() => {
             if (selectedDoctor?.doctorId) {
@@ -1744,6 +1823,7 @@ export default function PatientDashboard() {
           consultationDate={
             reviewModalState.appointment?.completedAt || reviewModalState.appointment?.date
           }
+          isCaregiverReview={reviewModalState.appointment?.patientType === 'DEPENDENT'}
           isSubmitting={reviewActionSubmitting}
           error={reviewActionError}
         />

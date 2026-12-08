@@ -1,6 +1,8 @@
 const Appointment = require('../models/Appointment');
 const SlotHold = require('../models/SlotHold');
 const hospitalClient = require('../services/hospitalClient');
+const consultationClient = require('../services/consultationClient');
+const { resolvePatientIdentity } = require('../utils/patientIdentity');
 
 // Standard clinical consultation slot times (30-minute intervals)
 const STANDARD_SLOT_TIMES = [
@@ -211,6 +213,8 @@ const holdSlot = async (req, res, next) => {
       date,
       patientName,
       issueDescription,
+      patientType,
+      dependentId,
     } = req.body || {};
 
     if (bodyPatientId && String(bodyPatientId) !== String(patientId)) {
@@ -312,7 +316,14 @@ const holdSlot = async (req, res, next) => {
       });
     }
 
-    // 3. Resolve authoritative consultation fee from Hospital Service (never trust frontend amounts)
+    // 3. Resolve booking identity (SELF vs DEPENDENT) and authoritative fee
+    const identity = await resolvePatientIdentity({
+      bookerUserId: patientId,
+      patientType: patientType || 'SELF',
+      dependentId: dependentId || null,
+      patientName: patientName || '',
+    });
+
     const pricing = await hospitalClient.resolveDoctorPricing({
       hospitalId,
       categoryId,
@@ -323,7 +334,13 @@ const holdSlot = async (req, res, next) => {
     const expiresAt = new Date(now.getTime() + HOLD_DURATION_MS);
 
     const updateFields = {
-      patientId,
+      patientId: identity.patientId,
+      bookedByUserId: identity.bookedByUserId,
+      patientType: identity.patientType,
+      patientUserId: identity.patientUserId,
+      dependentId: identity.dependentId,
+      paymentOwnerUserId: identity.paymentOwnerUserId,
+      patientSnapshot: identity.patientSnapshot,
       hospitalId: String(hospitalId),
       categoryId: pricing.categoryName || categoryId || '',
       expiresAt,
@@ -335,8 +352,8 @@ const holdSlot = async (req, res, next) => {
       priceLockedAt: now,
     };
 
-    if (patientName && patientName.trim()) {
-      updateFields.patientName = patientName.trim();
+    if (identity.patientName) {
+      updateFields.patientName = identity.patientName;
     } else {
       updateFields.patientName = '';
     }
@@ -381,6 +398,12 @@ const holdSlot = async (req, res, next) => {
           hospitalId: hold.hospitalId,
           categoryId: hold.categoryId,
           patientId: hold.patientId,
+          bookedByUserId: hold.bookedByUserId || hold.patientId,
+          patientType: hold.patientType || 'SELF',
+          patientUserId: hold.patientUserId ?? null,
+          dependentId: hold.dependentId || null,
+          paymentOwnerUserId: hold.paymentOwnerUserId || hold.patientId,
+          patientSnapshot: hold.patientSnapshot || null,
           patientName: hold.patientName || '',
           issueDescription: hold.issueDescription || '',
           date: hold.date,
@@ -415,7 +438,15 @@ const checkoutHold = async (req, res, next) => {
   try {
     const { holdId } = req.params;
     const patientId = req.user.userId;
-    const { patientId: bodyPatientId, patientName, issueDescription } = req.body || {};
+    const {
+      patientId: bodyPatientId,
+      patientName,
+      issueDescription,
+      patientType,
+      dependentId,
+      sharedReportIds,
+      shareConsent,
+    } = req.body || {};
 
     if (bodyPatientId && String(bodyPatientId) !== String(patientId)) {
       return res.status(403).json({
@@ -425,7 +456,8 @@ const checkoutHold = async (req, res, next) => {
       });
     }
 
-    if (!patientName || !patientName.trim()) {
+    const effectivePatientType = patientType || 'SELF';
+    if (effectivePatientType === 'SELF' && (!patientName || !patientName.trim())) {
       return res.status(400).json({
         success: false,
         code: 400,
@@ -479,7 +511,53 @@ const checkoutHold = async (req, res, next) => {
       });
     }
 
-    hold.patientName = patientName.trim();
+    const resolvedIdentity = await resolvePatientIdentity({
+      bookerUserId: patientId,
+      patientType: patientType || hold.patientType || 'SELF',
+      dependentId:
+        dependentId !== undefined ? dependentId : hold.dependentId || null,
+      patientName:
+        (patientName && patientName.trim()) ||
+        hold.patientSnapshot?.fullName ||
+        hold.patientName ||
+        '',
+    });
+
+    const cleanSharedReportIds = Array.isArray(sharedReportIds)
+      ? Array.from(new Set(sharedReportIds.map((id) => String(id).trim()).filter(Boolean)))
+      : [];
+
+    if (cleanSharedReportIds.length > 0 && shareConsent !== true) {
+      return res.status(400).json({
+        success: false,
+        code: 400,
+        message: 'Explicit sharing consent is required to share medical reports.',
+      });
+    }
+
+    const consentGivenAt = cleanSharedReportIds.length > 0 ? new Date() : null;
+    if (cleanSharedReportIds.length > 0) {
+      await consultationClient.createPendingShares({
+        reportIds: cleanSharedReportIds,
+        ownerUserId: resolvedIdentity.bookedByUserId,
+        patientType: resolvedIdentity.patientType,
+        dependentId: resolvedIdentity.dependentId,
+        holdId: String(hold._id),
+        doctorId: hold.doctorId,
+        hospitalId: hold.hospitalId,
+        consentGivenAt,
+      });
+    }
+
+    hold.bookedByUserId = resolvedIdentity.bookedByUserId;
+    hold.patientType = resolvedIdentity.patientType;
+    hold.patientUserId = resolvedIdentity.patientUserId;
+    hold.dependentId = resolvedIdentity.dependentId;
+    hold.paymentOwnerUserId = resolvedIdentity.paymentOwnerUserId;
+    hold.patientSnapshot = resolvedIdentity.patientSnapshot;
+    hold.patientName = resolvedIdentity.patientName;
+    hold.pendingSharedReportIds = cleanSharedReportIds;
+    hold.shareConsentGivenAt = consentGivenAt;
     if (typeof issueDescription === 'string') {
       hold.issueDescription = issueDescription.trim();
     }
@@ -500,7 +578,15 @@ const checkoutHold = async (req, res, next) => {
         hospitalId: hold.hospitalId,
         categoryId: hold.categoryId || '',
         patientId: hold.patientId,
+        bookedByUserId: hold.bookedByUserId,
+        patientType: hold.patientType,
+        patientUserId: hold.patientUserId,
+        dependentId: hold.dependentId,
+        paymentOwnerUserId: hold.paymentOwnerUserId,
+        patientSnapshot: hold.patientSnapshot,
         patientName: hold.patientName,
+        pendingSharedReportIds: hold.pendingSharedReportIds || [],
+        shareConsentGivenAt: hold.shareConsentGivenAt || null,
         issueDescription: hold.issueDescription,
         date: hold.date,
         expiresAt: hold.expiresAt,

@@ -260,6 +260,8 @@ export default function CheckoutPage() {
             categoryId,
             date,
             holdId,
+            patientType: checkoutData.patientType || checkoutData.hold?.patientType || 'SELF',
+            dependentId: checkoutData.dependentId || checkoutData.hold?.dependentId || null,
             patientName,
             issueDescription,
           }),
@@ -844,7 +846,7 @@ export default function CheckoutPage() {
                       textTransform: 'uppercase',
                     }}
                   >
-                    Patient Name
+                    Patient Information
                   </span>
                   <div
                     style={{
@@ -853,10 +855,30 @@ export default function CheckoutPage() {
                       marginTop: '0.2rem',
                     }}
                   >
-                    {bookingSuccess.patientName ||
+                    {bookingSuccess.patientSnapshot?.fullName ||
+                      bookingSuccess.patientName ||
+                      checkoutData?.patientSnapshot?.fullName ||
                       checkoutData?.patientName ||
                       user?.name}
                   </div>
+                  {(bookingSuccess.patientType === 'DEPENDENT' ||
+                    checkoutData?.patientType === 'DEPENDENT') && (
+                    <div style={{ fontSize: '0.75rem', color: 'var(--primary-700)', marginTop: '0.2rem', fontWeight: 600 }}>
+                      Relationship:{' '}
+                      {bookingSuccess.patientSnapshot?.relationship ||
+                        checkoutData?.patientSnapshot?.relationship ||
+                        'Family / Friend'}{' '}
+                      • Booked by {user?.name}
+                    </div>
+                  )}
+                  {(bookingSuccess.patientSnapshot?.phoneNumber ||
+                    checkoutData?.patientSnapshot?.phoneNumber) && (
+                    <div style={{ fontSize: '0.75rem', color: 'var(--slate-500)', marginTop: '0.15rem' }}>
+                      Contact:{' '}
+                      {bookingSuccess.patientSnapshot?.phoneNumber ||
+                        checkoutData?.patientSnapshot?.phoneNumber}
+                    </div>
+                  )}
                   {bookingSuccess.razorpayPaymentId && (
                     <div
                       style={{
@@ -1299,23 +1321,69 @@ export default function CheckoutPage() {
               <div style={{ display: 'flex', flexDirection: 'column', gap: '0.875rem' }}>
                 <div>
                   <span style={{ fontSize: '0.75rem', color: 'var(--slate-500)', fontWeight: 600, textTransform: 'uppercase' }}>
-                    Patient Full Name
+                    Patient Information
                   </span>
                   <div style={{ fontWeight: 700, color: 'var(--slate-900)', fontSize: '1rem', marginTop: '0.2rem' }}>
-                    {patientDisplayName}
+                    {checkoutData.patientSnapshot?.fullName || patientDisplayName}
                   </div>
+                  {checkoutData.patientType === 'DEPENDENT' ? (
+                    <div style={{ fontSize: '0.8rem', color: 'var(--primary-700)', marginTop: '0.2rem', fontWeight: 600 }}>
+                      Relationship: {checkoutData.patientSnapshot?.relationship || 'Family / Friend'}
+                      {checkoutData.patientSnapshot?.phoneNumber
+                        ? ` • Contact: ${checkoutData.patientSnapshot.phoneNumber}`
+                        : ''}
+                    </div>
+                  ) : (
+                    <div style={{ fontSize: '0.8rem', color: 'var(--slate-500)', marginTop: '0.2rem' }}>
+                      Relationship: Self
+                    </div>
+                  )}
                 </div>
 
                 <div>
                   <span style={{ fontSize: '0.75rem', color: 'var(--slate-500)', fontWeight: 600, textTransform: 'uppercase' }}>
-                    Booking Account
+                    Booking Information (Booked By)
                   </span>
                   <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', marginTop: '0.2rem' }}>
                     <span style={{ fontWeight: 600, color: 'var(--slate-800)' }}>{user?.name}</span>
                     <span className="code-chip" style={{ fontSize: '0.75rem' }}>
-                      {user?.id?.slice(-8) || 'ID'}
+                      {user?.email || user?.id?.slice(-8) || 'ID'}
                     </span>
                   </div>
+                </div>
+
+                <div
+                  style={{
+                    backgroundColor: 'var(--primary-50)',
+                    border: '1px solid var(--primary-200)',
+                    borderRadius: 'var(--radius-md)',
+                    padding: '0.625rem 0.875rem',
+                    fontSize: '0.8rem',
+                    color: 'var(--primary-900)',
+                  }}
+                >
+                  <strong>Shared Medical Reports:</strong>{' '}
+                  {(checkoutData.sharedReportIds?.length ||
+                    checkoutData.hold?.pendingSharedReportIds?.length ||
+                    0) > 0 ? (
+                    <>
+                      <span>
+                        {checkoutData.sharedReportIds?.length ||
+                          checkoutData.hold?.pendingSharedReportIds?.length}{' '}
+                        selected • Consent confirmed (activates after booking confirmation)
+                      </span>
+                      {Array.isArray(checkoutData.sharedReportsMeta) &&
+                        checkoutData.sharedReportsMeta.length > 0 && (
+                          <ul style={{ margin: '0.35rem 0 0 1.1rem', padding: 0 }}>
+                            {checkoutData.sharedReportsMeta.map((rep) => (
+                              <li key={rep.id}>{rep.title}</li>
+                            ))}
+                          </ul>
+                        )}
+                    </>
+                  ) : (
+                    <span>None selected</span>
+                  )}
                 </div>
 
                 {checkoutData.issueDescription ? (

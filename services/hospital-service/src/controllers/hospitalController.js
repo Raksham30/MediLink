@@ -63,10 +63,21 @@ const getPublicHospitals = async (req, res, next) => {
     const sortByRating = sortParam === 'highest_rated' || sortParam === 'rating';
 
     // Explicitly exclude adminId — this is the "public/patient" view.
-    const hospitals = await Hospital.find({}).select('-adminId');
+    const isProd = (process.env.NODE_ENV || 'development').toLowerCase() === 'production';
+    const filter = { isActive: { $ne: false }, isArchived: { $ne: true } };
+    if (isProd && process.env.DEMO_DATASET_ENABLED !== 'true') {
+      filter.isDemo = { $ne: true };
+    }
+    const hospitals = await Hospital.find(filter).select('-adminId');
     const formatted = hospitals.map((h) => {
       const obj = formatHospitalWithPricing(h);
       delete obj.adminId;
+      if (obj.address && typeof obj.address === 'object') {
+        obj.structuredAddress = obj.address;
+        obj.address = [obj.address.locality, obj.address.city, obj.address.state]
+          .filter(Boolean)
+          .join(', ');
+      }
       return obj;
     });
 
@@ -100,6 +111,16 @@ const getHospitalById = async (req, res, next) => {
     }
 
     const formatted = formatHospitalWithPricing(hospital);
+    if (formatted.address && typeof formatted.address === 'object') {
+      formatted.structuredAddress = formatted.address;
+      formatted.address = [
+        formatted.address.locality,
+        formatted.address.city,
+        formatted.address.state,
+      ]
+        .filter(Boolean)
+        .join(', ');
+    }
     await attachDoctorRatingSummaries(formatted);
 
     res.status(200).json({
@@ -137,6 +158,16 @@ const getHospitalByDoctorId = async (req, res, next) => {
     }
 
     const formatted = formatHospitalWithPricing(hospital);
+    if (formatted.address && typeof formatted.address === 'object') {
+      formatted.structuredAddress = formatted.address;
+      formatted.address = [
+        formatted.address.locality,
+        formatted.address.city,
+        formatted.address.state,
+      ]
+        .filter(Boolean)
+        .join(', ');
+    }
     await attachDoctorRatingSummaries(formatted);
 
     res.status(200).json({
@@ -719,6 +750,7 @@ const getDoctorPricing = async (req, res, next) => {
       data: {
         hospitalId: hospital._id.toString(),
         hospitalName: hospital.name,
+        isDemo: Boolean(hospital.isDemo),
         categoryId: category?._id ? category._id.toString() : (category?.name || doctor.specialization),
         categoryName: category?.name || doctor.specialization || 'General Medicine',
         doctorId: doctor.doctorId,

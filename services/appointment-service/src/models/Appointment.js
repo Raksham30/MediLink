@@ -12,6 +12,38 @@ const appointmentSchema = new mongoose.Schema(
       required: [true, 'Patient ID is required'],
       trim: true,
     },
+    bookedByUserId: {
+      type: String,
+      trim: true,
+      default: null,
+    },
+    patientType: {
+      type: String,
+      enum: ['SELF', 'DEPENDENT'],
+      default: 'SELF',
+    },
+    patientUserId: {
+      type: String,
+      trim: true,
+      default: null,
+    },
+    dependentId: {
+      type: String,
+      trim: true,
+      default: null,
+    },
+    paymentOwnerUserId: {
+      type: String,
+      trim: true,
+      default: null,
+    },
+    patientSnapshot: {
+      fullName: { type: String, trim: true, default: '' },
+      phoneNumber: { type: String, trim: true, default: '' },
+      dateOfBirth: { type: Date, default: null },
+      gender: { type: String, trim: true, default: '' },
+      relationship: { type: String, trim: true, default: '' },
+    },
     patientName: {
       type: String,
       trim: true,
@@ -21,6 +53,14 @@ const appointmentSchema = new mongoose.Schema(
       type: String,
       trim: true,
       default: '',
+    },
+    pendingSharedReportIds: {
+      type: [String],
+      default: [],
+    },
+    shareConsentGivenAt: {
+      type: Date,
+      default: null,
     },
     doctorId: {
       type: String,
@@ -141,6 +181,8 @@ const appointmentSchema = new mongoose.Schema(
 // Indexes for fast lookup by doctor or patient
 appointmentSchema.index({ doctorId: 1, date: -1 });
 appointmentSchema.index({ patientId: 1, date: -1 });
+appointmentSchema.index({ bookedByUserId: 1, date: -1 });
+appointmentSchema.index({ dependentId: 1, date: -1 });
 appointmentSchema.index({ patientId: 1, status: 1, completedAt: -1, date: -1 });
 
 // Automatically populate completedAt when an appointment is marked completed

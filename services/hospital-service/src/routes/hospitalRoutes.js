@@ -13,7 +13,12 @@ const {
   updateDoctorPricing,
   getDoctorPricing,
 } = require('../controllers/hospitalController');
+const {
+  discoverHospitals,
+  updateHospitalLocation,
+} = require('../controllers/discoveryController');
 const { verifyToken, requireRole } = require('../middleware/auth');
+const { publicReviewLimiter } = require('../middleware/rateLimiter');
 
 const router = express.Router();
 
@@ -22,8 +27,12 @@ const router = express.Router();
 router.get('/', getAllHospitals);
 router.post('/', createHospital);
 router.get('/public', getPublicHospitals);
+router.get('/discover', publicReviewLimiter, discoverHospitals);
 router.get('/by-doctor/:doctorId', getHospitalByDoctorId);
 router.get('/by-admin/:adminId', getHospitalsByAdminId);
+
+// ── Admin Location Editing (Own Hospital Only) ──────────────
+router.patch('/:hospitalId/location', verifyToken, requireRole('admin'), updateHospitalLocation);
 
 // ── Hierarchical Pricing Routes ─────────────────────────────
 router.patch('/:hospitalId/pricing', verifyToken, requireRole('admin'), updateHospitalPricing);

@@ -27,6 +27,38 @@ const slotHoldSchema = new mongoose.Schema(
       required: [true, 'Patient ID is required'],
       trim: true,
     },
+    bookedByUserId: {
+      type: String,
+      trim: true,
+      default: null,
+    },
+    patientType: {
+      type: String,
+      enum: ['SELF', 'DEPENDENT'],
+      default: 'SELF',
+    },
+    patientUserId: {
+      type: String,
+      trim: true,
+      default: null,
+    },
+    dependentId: {
+      type: String,
+      trim: true,
+      default: null,
+    },
+    paymentOwnerUserId: {
+      type: String,
+      trim: true,
+      default: null,
+    },
+    patientSnapshot: {
+      fullName: { type: String, trim: true, default: '' },
+      phoneNumber: { type: String, trim: true, default: '' },
+      dateOfBirth: { type: Date, default: null },
+      gender: { type: String, trim: true, default: '' },
+      relationship: { type: String, trim: true, default: '' },
+    },
     patientName: {
       type: String,
       trim: true,
@@ -36,6 +68,14 @@ const slotHoldSchema = new mongoose.Schema(
       type: String,
       trim: true,
       default: '',
+    },
+    pendingSharedReportIds: {
+      type: [String],
+      default: [],
+    },
+    shareConsentGivenAt: {
+      type: Date,
+      default: null,
     },
     paymentStatus: {
       type: String,
@@ -90,6 +130,8 @@ slotHoldSchema.index({ doctorId: 1, date: 1 }, { unique: true });
 
 // Index for lookups by patient and active expiration
 slotHoldSchema.index({ patientId: 1, expiresAt: -1 });
+slotHoldSchema.index({ bookedByUserId: 1, expiresAt: -1 });
+slotHoldSchema.index({ dependentId: 1 });
 
 const SlotHold = mongoose.model('SlotHold', slotHoldSchema);
 

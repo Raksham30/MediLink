@@ -3,6 +3,8 @@ const Appointment = require('../models/Appointment');
 const SlotHold = require('../models/SlotHold');
 const notificationService = require('../services/notificationService');
 const hospitalClient = require('../services/hospitalClient');
+const consultationClient = require('../services/consultationClient');
+const { resolvePatientIdentity } = require('../utils/patientIdentity');
 
 /**
  * POST /api/appointments
@@ -22,6 +24,10 @@ const createAppointment = async (req, res, next) => {
       holdId,
       patientName,
       issueDescription,
+      patientType,
+      dependentId,
+      sharedReportIds,
+      shareConsent,
     } = req.body || {};
 
     if (bodyPatientId && String(bodyPatientId) !== String(patientId)) {
@@ -173,22 +179,55 @@ const createAppointment = async (req, res, next) => {
       });
     }
 
-    const resolvedPatientName =
+    const effectivePatientType =
+      patientType || (hold && hold.patientType) || 'SELF';
+    const effectiveDependentId =
+      dependentId !== undefined ? dependentId : (hold && hold.dependentId) || null;
+    const rawPatientName =
       (patientName && patientName.trim()) ||
+      (hold && hold.patientSnapshot?.fullName) ||
       (hold && hold.patientName && hold.patientName.trim()) ||
       patientId;
+
+    const identity = await resolvePatientIdentity({
+      bookerUserId: patientId,
+      patientType: effectivePatientType,
+      dependentId: effectiveDependentId,
+      patientName: rawPatientName,
+    });
+
+    const resolvedPatientName = identity.patientName || rawPatientName;
 
     const resolvedIssueDescription =
       (typeof issueDescription === 'string' && issueDescription.trim()) ||
       (hold && hold.issueDescription && hold.issueDescription.trim()) ||
       '';
 
+    const resolvedReportIds =
+      Array.isArray(sharedReportIds) && sharedReportIds.length > 0
+        ? Array.from(new Set(sharedReportIds.map((r) => String(r).trim()).filter(Boolean)))
+        : Array.isArray(hold?.pendingSharedReportIds)
+        ? hold.pendingSharedReportIds
+        : [];
+    const resolvedConsentAt =
+      resolvedReportIds.length > 0
+        ? (shareConsent === true ? new Date() : hold?.shareConsentGivenAt || new Date())
+        : null;
+
     let appointment;
     try {
       appointment = await Appointment.create({
-        patientId,
+        patientId: identity.patientId,
+        bookedByUserId: identity.bookedByUserId,
+        patientType: identity.patientType,
+        patientUserId: identity.patientUserId,
+        dependentId: identity.dependentId,
+        paymentOwnerUserId: identity.paymentOwnerUserId,
+        patientSnapshot: identity.patientSnapshot,
         patientName: resolvedPatientName,
         issueDescription: resolvedIssueDescription,
+        pendingSharedReportIds: resolvedReportIds,
+        shareConsentGivenAt: resolvedConsentAt,
         doctorId,
         hospitalId,
         categoryId: resolvedCategoryId,
@@ -216,10 +255,34 @@ const createAppointment = async (req, res, next) => {
         $set: {
           status: 'confirmed',
           paymentStatus: 'paid',
+          bookedByUserId: identity.bookedByUserId,
+          patientType: identity.patientType,
+          patientUserId: identity.patientUserId,
+          dependentId: identity.dependentId,
+          paymentOwnerUserId: identity.paymentOwnerUserId,
+          patientSnapshot: identity.patientSnapshot,
           patientName: resolvedPatientName,
           issueDescription: resolvedIssueDescription,
         },
       });
+    }
+
+    if (resolvedReportIds.length > 0) {
+      try {
+        await consultationClient.activateShares({
+          holdId: holdId ? String(holdId) : null,
+          appointmentId: String(appointment._id),
+          reportIds: resolvedReportIds,
+          ownerUserId: identity.bookedByUserId,
+          patientType: identity.patientType,
+          dependentId: identity.dependentId,
+          doctorId,
+          hospitalId,
+          consentGivenAt: resolvedConsentAt,
+        });
+      } catch (shareErr) {
+        console.error('[MedicalReportShare] Failed to activate shares on free booking:', shareErr.message);
+      }
     }
 
     try {
@@ -460,12 +523,34 @@ const confirmPaymentInternal = async (req, res, next) => {
       }
 
       const resolvedPatientName =
-        (hold.patientName && hold.patientName.trim()) || hold.patientId;
+        (hold.patientSnapshot?.fullName && hold.patientSnapshot.fullName.trim()) ||
+        (hold.patientName && hold.patientName.trim()) ||
+        hold.patientId;
+
+      const resolvedPatientType = hold.patientType || 'SELF';
+      const resolvedBookerId = hold.bookedByUserId || hold.patientId;
 
       const apptPayload = {
-        patientId: hold.patientId,
+        patientId: resolvedBookerId,
+        bookedByUserId: resolvedBookerId,
+        patientType: resolvedPatientType,
+        patientUserId:
+          resolvedPatientType === 'DEPENDENT'
+            ? null
+            : hold.patientUserId || resolvedBookerId,
+        dependentId: hold.dependentId || null,
+        paymentOwnerUserId: hold.paymentOwnerUserId || resolvedBookerId,
+        patientSnapshot: hold.patientSnapshot || {
+          fullName: resolvedPatientName,
+          phoneNumber: '',
+          dateOfBirth: null,
+          gender: '',
+          relationship: resolvedPatientType === 'DEPENDENT' ? '' : 'Self',
+        },
         patientName: resolvedPatientName,
         issueDescription: hold.issueDescription || '',
+        pendingSharedReportIds: hold.pendingSharedReportIds || [],
+        shareConsentGivenAt: hold.shareConsentGivenAt || null,
         doctorId: hold.doctorId,
         hospitalId: hold.hospitalId,
         categoryId: hold.categoryId || '',
@@ -488,6 +573,24 @@ const confirmPaymentInternal = async (req, res, next) => {
 
       if (useTransaction && session) {
         await session.commitTransaction();
+      }
+
+      if (Array.isArray(hold.pendingSharedReportIds) && hold.pendingSharedReportIds.length > 0) {
+        try {
+          await consultationClient.activateShares({
+            holdId: String(hold._id),
+            appointmentId: String(appointment._id),
+            reportIds: hold.pendingSharedReportIds,
+            ownerUserId: resolvedBookerId,
+            patientType: resolvedPatientType,
+            dependentId: hold.dependentId || null,
+            doctorId: hold.doctorId,
+            hospitalId: hold.hospitalId,
+            consentGivenAt: hold.shareConsentGivenAt,
+          });
+        } catch (shareErr) {
+          console.error('[MedicalReportShare] Failed to activate shares on paid confirmation:', shareErr.message);
+        }
       }
 
       // Send booking notifications exactly once (deduplicationKey handles safety)
@@ -602,11 +705,12 @@ const getAppointmentsByDoctor = async (req, res, next) => {
 const getAppointmentsByPatient = async (req, res, next) => {
   try {
     const { patientId } = req.params;
+    const { patientType, dependentId } = req.query || {};
     await purgeOldCancelledAppointments();
 
     const sevenDaysAgo = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
-    const appointments = await Appointment.find({
-      patientId,
+    const query = {
+      $or: [{ bookedByUserId: patientId }, { patientId }],
       $nor: [
         {
           status: 'cancelled',
@@ -617,7 +721,16 @@ const getAppointmentsByPatient = async (req, res, next) => {
           ],
         },
       ],
-    }).sort({ date: -1 });
+    };
+
+    if (patientType === 'SELF' || patientType === 'DEPENDENT') {
+      query.patientType = patientType;
+    }
+    if (dependentId) {
+      query.dependentId = String(dependentId).trim();
+    }
+
+    const appointments = await Appointment.find(query).sort({ date: -1 });
 
     res.status(200).json({
       success: true,
@@ -722,7 +835,8 @@ const cancelAppointment = async (req, res, next) => {
       });
     }
 
-    const isPatient = String(user.userId) === String(appointment.patientId);
+    const bookerId = appointment.bookedByUserId || appointment.patientId;
+    const isPatient = String(user.userId) === String(bookerId);
     const isDoctor = String(user.userId) === String(appointment.doctorId);
     const isAdmin = user.role === 'admin';
 
@@ -739,6 +853,8 @@ const cancelAppointment = async (req, res, next) => {
 
     const now = new Date();
     const formattedDate = formatSlotDisplay(new Date(appointment.date));
+    const displayPatientName =
+      appointment.patientSnapshot?.fullName || appointment.patientName || '';
 
     const cancellationEvent = {
       eventId: `evt_cancel_${appointment._id}_${Date.now()}`,
@@ -747,8 +863,8 @@ const cancelAppointment = async (req, res, next) => {
       appointmentId: appointment._id.toString(),
       hospitalId: appointment.hospitalId,
       doctorId: appointment.doctorId,
-      patientId: appointment.patientId,
-      patientName: appointment.patientName || '',
+      patientId: bookerId,
+      patientName: displayPatientName,
       issueDescription: appointment.issueDescription || '',
       appointmentDate: appointment.date.toISOString(),
       formattedAppointmentDate: formattedDate,
@@ -764,7 +880,7 @@ const cancelAppointment = async (req, res, next) => {
           isInitiator: cancellingRole === 'doctor',
         },
         {
-          recipientId: appointment.patientId,
+          recipientId: bookerId,
           role: 'patient',
           action: 'confirm_cancellation',
           isInitiator: cancellingRole === 'patient',
@@ -832,6 +948,24 @@ const cancelAppointment = async (req, res, next) => {
         await session.commitTransaction();
       }
 
+      if (Array.isArray(hold.pendingSharedReportIds) && hold.pendingSharedReportIds.length > 0) {
+        try {
+          await consultationClient.activateShares({
+            holdId: String(hold._id),
+            appointmentId: String(appointment._id),
+            reportIds: hold.pendingSharedReportIds,
+            ownerUserId: resolvedBookerId,
+            patientType: resolvedPatientType,
+            dependentId: hold.dependentId || null,
+            doctorId: hold.doctorId,
+            hospitalId: hold.hospitalId,
+            consentGivenAt: hold.shareConsentGivenAt,
+          });
+        } catch (shareErr) {
+          console.error('[MedicalReportShare] Failed to activate shares on paid confirmation:', shareErr.message);
+        }
+      }
+
       try {
         await notificationService.sendCancellationNotifications({
           appointment: updatedAppointment,
@@ -839,6 +973,16 @@ const cancelAppointment = async (req, res, next) => {
         });
       } catch (notifErr) {
         console.error('[Notification] Failed to dispatch cancellation notifications:', notifErr.message);
+      }
+
+      try {
+        await consultationClient.revokeAppointmentShares({
+          appointmentId: String(updatedAppointment._id),
+          reason: 'cancelled',
+          actorUserId: user.userId,
+        });
+      } catch (shareErr) {
+        console.error('[MedicalReportShare] Failed to revoke shares on cancel:', shareErr.message);
       }
 
       return res.status(200).json({
@@ -974,8 +1118,9 @@ const isAppointmentPaymentConfirmed = (appointment) => {
 
 const evaluateReviewEligibility = (appointment, requestingPatientId) => {
   const appointmentId = String(appointment._id);
+  const ownerId = appointment.bookedByUserId || appointment.patientId;
 
-  if (String(appointment.patientId) !== String(requestingPatientId)) {
+  if (String(ownerId) !== String(requestingPatientId)) {
     return {
       eligible: false,
       reason: 'wrong_owner',
@@ -1000,6 +1145,8 @@ const evaluateReviewEligibility = (appointment, requestingPatientId) => {
   const basePayload = {
     appointmentId,
     patientId: appointment.patientId,
+    patientType: appointment.patientType || 'SELF',
+    dependentId: appointment.dependentId || null,
     doctorId: appointment.doctorId,
     hospitalId: appointment.hospitalId,
     status: appointment.status,
@@ -1160,12 +1307,15 @@ const listCompletedAppointmentsInternal = async (req, res, next) => {
     const limit = Math.min(50, Math.max(1, parseInt(req.query.limit, 10) || 10));
     const skip = (page - 1) * limit;
 
-    const filter = { patientId, status: 'completed' };
+    const filter = {
+      $or: [{ bookedByUserId: patientId }, { patientId }],
+      status: 'completed',
+    };
 
     const [appointments, total] = await Promise.all([
       Appointment.find(filter)
         .select(
-          'patientId doctorId hospitalId date status paymentStatus amount paymentId razorpayPaymentId completedAt consultationFinalized updatedAt'
+          'patientId bookedByUserId patientType dependentId patientSnapshot patientName doctorId hospitalId date status paymentStatus amount paymentId razorpayPaymentId completedAt consultationFinalized updatedAt'
         )
         .sort({ completedAt: -1, date: -1, _id: -1 })
         .skip(skip)
@@ -1217,6 +1367,19 @@ const finalizeAppointmentAndNotify = async (appointment) => {
     appointment.consultationFinalized = true;
     appointment.completedAt = appointment.completedAt || new Date();
     await appointment.save();
+  }
+
+  try {
+    await consultationClient.revokeAppointmentShares({
+      appointmentId: String(appointment._id),
+      reason: 'completed',
+      actorUserId: String(appointment.doctorId || 'system'),
+    });
+  } catch (shareErr) {
+    console.error(
+      `[MedicalReportShare] Isolated expire failure for appointment ${appointment._id}:`,
+      shareErr.message
+    );
   }
 
   let notification = null;
@@ -1358,11 +1521,72 @@ const markReviewSubmittedInternal = async (req, res, next) => {
   }
 };
 
+/**
+ * GET /internal/appointments/:appointmentId/share-eligibility
+ * Verifies whether an appointment is confirmed & active (eligible for doctor report access).
+ */
+const getShareEligibilityInternal = async (req, res, next) => {
+  try {
+    const { appointmentId } = req.params;
+    if (!appointmentId || !mongoose.Types.ObjectId.isValid(appointmentId)) {
+      return res.status(404).json({
+        success: false,
+        code: 404,
+        message: 'Appointment not found.',
+      });
+    }
+
+    const appt = await Appointment.findById(appointmentId)
+      .select(
+        'patientId bookedByUserId patientType dependentId patientSnapshot patientName doctorId hospitalId date status paymentStatus'
+      )
+      .lean();
+
+    if (!appt) {
+      return res.status(404).json({
+        success: false,
+        code: 404,
+        message: 'Appointment not found.',
+      });
+    }
+
+    const isConfirmed =
+      appt.paymentStatus === 'paid' || appt.paymentStatus === 'unpaid';
+    const isActiveConsultation =
+      appt.status === 'scheduled' ||
+      appt.status === 'in_progress' ||
+      appt.status === 'in-progress';
+
+    return res.status(200).json({
+      success: true,
+      data: {
+        appointmentId: String(appt._id),
+        doctorId: appt.doctorId,
+        hospitalId: appt.hospitalId,
+        date: appt.date || null,
+        bookedByUserId: appt.bookedByUserId || appt.patientId,
+        patientType: appt.patientType || 'SELF',
+        dependentId: appt.dependentId || null,
+        patientSnapshot: appt.patientSnapshot || {
+          fullName: appt.patientName || 'Patient',
+          relationship: appt.patientType === 'DEPENDENT' ? '' : 'Self',
+        },
+        status: appt.status,
+        paymentStatus: appt.paymentStatus,
+        shareEligible: Boolean(isConfirmed && isActiveConsultation),
+      },
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
 module.exports = {
   createAppointment,
   getHoldInternal,
   confirmPaymentInternal,
   getReviewEligibilityInternal,
+  getShareEligibilityInternal,
   listCompletedAppointmentsInternal,
   evaluateReviewEligibility,
   finalizeAppointmentAndNotify,

@@ -141,6 +141,20 @@ async function createOrReuseOrder({ holdId, patientId }) {
     doctorId: hold.doctorId,
   });
 
+  // 5b. Demo booking safeguard: block demo hospital payments on live Razorpay or production without DEMO_DATASET_ENABLED=true
+  const keyId = process.env.RAZORPAY_KEY_ID || '';
+  const isLiveRazorpay = keyId.startsWith('rzp_live_');
+  const isProdWithoutDemo =
+    (process.env.NODE_ENV || 'development').toLowerCase() === 'production' &&
+    process.env.DEMO_DATASET_ENABLED !== 'true';
+  if (hospitalInfo?.isDemo && (isLiveRazorpay || isProdWithoutDemo)) {
+    throw new AppError(
+      'Demo hospital bookings cannot be processed with live payment credentials or in production mode.',
+      403,
+      'DEMO_BOOKING_BLOCKED'
+    );
+  }
+
   // 6. Ensure no completed/captured payment already exists for this hold
   const completedPayment = await Payment.findOne({
     holdId: String(holdId),

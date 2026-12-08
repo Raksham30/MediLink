@@ -1,12 +1,31 @@
 import React from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
-import { Activity, LogOut, User as UserIcon } from 'lucide-react';
+import { useLocation } from '../context/LocationContext';
+import { Activity, ChevronDown, LogOut, MapPin, User as UserIcon } from 'lucide-react';
 import NotificationBell from './NotificationBell';
+import LocationSelectorModal from './LocationSelectorModal';
 
 export default function Navbar() {
   const { user, logout } = useAuth();
   const navigate = useNavigate();
+
+  let locContext = null;
+  try {
+    locContext = useLocation();
+  } catch {
+    locContext = null;
+  }
+
+  const location = locContext?.location || { mode: 'UNSELECTED' };
+  const locationLabel =
+    location.mode === 'GPS'
+      ? location.city || 'Current Location'
+      : location.mode === 'CITY'
+      ? location.city || 'Select Location'
+      : location.mode === 'STATE'
+      ? location.state || 'Select Location'
+      : 'Select Location';
 
   const handleLogout = async () => {
     await logout();
@@ -40,7 +59,32 @@ export default function Navbar() {
           <span>MediLink</span>
         </Link>
 
-        <div className="nav-user-section" style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
+        <div className="nav-user-section" style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', flexWrap: 'wrap' }}>
+          {locContext && user.role === 'patient' && (
+            <button
+              type="button"
+              onClick={locContext.openLocationModal}
+              aria-label="Select location"
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '6px',
+                padding: '6px 12px',
+                borderRadius: '999px',
+                border: '1px solid #99f6e4',
+                background: '#f0fdfa',
+                color: '#0f766e',
+                fontSize: '0.82rem',
+                fontWeight: 600,
+                cursor: 'pointer',
+              }}
+            >
+              <MapPin size={14} aria-hidden="true" />
+              <span>{locationLabel}</span>
+              <ChevronDown size={14} aria-hidden="true" />
+            </button>
+          )}
+
           <NotificationBell />
 
           <div className="user-profile-tag">
@@ -59,6 +103,7 @@ export default function Navbar() {
           </button>
         </div>
       </div>
+      {locContext && user.role === 'patient' && <LocationSelectorModal />}
     </header>
   );
 }

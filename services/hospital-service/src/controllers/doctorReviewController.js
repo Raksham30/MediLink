@@ -1,5 +1,6 @@
 const DoctorReview = require('../models/DoctorReview');
 const DoctorRatingSummary = require('../models/DoctorRatingSummary');
+const DoctorProfile = require('../models/DoctorProfile');
 const Hospital = require('../models/Hospital');
 const { resolveConsultationFee } = require('../utils/pricing');
 const {
@@ -211,9 +212,27 @@ const getPublicDoctorRatingSummary = async (req, res, next) => {
   }
 };
 
+const safeFetchDoctorProfile = async (doctorId) => {
+  try {
+    return await DoctorProfile.findOne({ doctorId }).lean();
+  } catch {
+    return null;
+  }
+};
+
+const safeFetchDoctorProfilesMap = async (doctorIds) => {
+  try {
+    if (!doctorIds.length) return new Map();
+    const profiles = await DoctorProfile.find({ doctorId: { $in: doctorIds } }).lean();
+    return new Map((profiles || []).map((p) => [p.doctorId, p]));
+  } catch {
+    return new Map();
+  }
+};
+
 /**
  * GET /api/doctors/:doctorId
- * Safe public doctor profile endpoint (excludes private hospital/admin fields).
+ * Safe public doctor profile endpoint (excludes private hospital/admin fields, personal phone/email, and verification docs).
  */
 const getPublicDoctorProfile = async (req, res, next) => {
   try {
@@ -228,11 +247,13 @@ const getPublicDoctorProfile = async (req, res, next) => {
       });
     }
 
-    const [hospital, summary] = await Promise.all([
-      Hospital.findOne({ 'doctors.doctorId': doctorId }).select('-adminId').lean(),
+    const [hospitals, summary, doctorProfile] = await Promise.all([
+      Hospital.find({ 'doctors.doctorId': doctorId }).select('-adminId').lean(),
       DoctorRatingSummary.findOne({ doctorId }).lean(),
+      safeFetchDoctorProfile(doctorId),
     ]);
 
+    const hospital = Array.isArray(hospitals) ? hospitals[0] : null;
     if (!hospital) {
       return res.status(404).json({
         success: false,
@@ -255,15 +276,41 @@ const getPublicDoctorProfile = async (req, res, next) => {
     );
     const resolvedFee = resolveConsultationFee(hospital, category, doctor);
 
+    const affiliatedHospitals = hospitals.map((h) => {
+      const dEntry = (h.doctors || []).find((d) => d.doctorId === doctorId) || doctor;
+      const cat = (h.categories || []).find((c) => c.name === dEntry.specialization);
+      const fee = resolveConsultationFee(h, cat, dEntry);
+      return {
+        hospitalId: String(h._id),
+        hospitalName: h.name,
+        hospitalAddress: h.address || '',
+        consultationFee: fee.amount,
+        currency: fee.currency,
+        feeSource: fee.feeSource,
+      };
+    });
+
+    const isVerifiedDoctor = doctorProfile?.verificationStatus === 'VERIFIED';
+
     return res.status(200).json({
       success: true,
       data: {
         doctorId: doctor.doctorId,
-        name: doctor.name,
-        specialization: doctor.specialization,
+        name: doctorProfile?.professionalName || doctor.name,
+        photoUrl: doctorProfile?.photoUrl || '',
+        specialization: doctorProfile?.specialization || doctor.specialization,
+        qualifications: Array.isArray(doctorProfile?.qualifications) ? doctorProfile.qualifications : [],
+        experienceYears:
+          typeof doctorProfile?.experienceYears === 'number' ? doctorProfile.experienceYears : null,
+        bio: doctorProfile?.bio || '',
+        languages: Array.isArray(doctorProfile?.languages) ? doctorProfile.languages : [],
+        verificationStatus: doctorProfile?.verificationStatus || 'NOT_SUBMITTED',
+        isVerified: isVerifiedDoctor,
+        verifiedBadgeText: isVerifiedDoctor ? DoctorProfile.VERIFIED_BADGE_TEXT : '',
         hospitalId: String(hospital._id),
         hospitalName: hospital.name,
         hospitalAddress: hospital.address || '',
+        hospitals: affiliatedHospitals,
         consultationFee: resolvedFee.amount,
         currency: resolvedFee.currency,
         feeSource: resolvedFee.feeSource,
@@ -318,6 +365,24 @@ const searchPublicDoctors = async (req, res, next) => {
     await attachDoctorRatingSummaries(formattedHospitals);
 
     let doctors = formattedHospitals.flatMap((h) => h.doctors || []);
+    const profileMap = await safeFetchDoctorProfilesMap([
+      ...new Set(doctors.map((d) => d.doctorId).filter(Boolean)),
+    ]);
+
+    doctors = doctors.map((d) => {
+      const dp = profileMap.get(d.doctorId);
+      const isVerified = dp?.verificationStatus === 'VERIFIED';
+      return {
+        ...d,
+        name: dp?.professionalName || d.name,
+        photoUrl: dp?.photoUrl || '',
+        qualifications: Array.isArray(dp?.qualifications) ? dp.qualifications : [],
+        experienceYears: typeof dp?.experienceYears === 'number' ? dp.experienceYears : null,
+        verificationStatus: dp?.verificationStatus || 'NOT_SUBMITTED',
+        isVerified,
+        verifiedBadgeText: isVerified ? DoctorProfile.VERIFIED_BADGE_TEXT : '',
+      };
+    });
 
     if (specialization) {
       doctors = doctors.filter(

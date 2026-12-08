@@ -17,7 +17,8 @@ const notificationSchema = new mongoose.Schema(
     appointmentId: {
       type: mongoose.Schema.Types.ObjectId,
       ref: 'Appointment',
-      required: [true, 'Appointment ID is required'],
+      required: false,
+      default: null,
       index: true,
     },
     type: {
@@ -28,6 +29,12 @@ const notificationSchema = new mongoose.Schema(
         'APPOINTMENT_CANCELLED',
         'APPOINTMENT_REMINDER',
         'REVIEW_REQUEST',
+        'FOLLOW_UP_RECOMMENDED',
+        'CONSULTATION_REPORT_AVAILABLE',
+        'DOCTOR_VERIFICATION_SUBMITTED',
+        'DOCTOR_VERIFICATION_APPROVED',
+        'DOCTOR_VERIFICATION_REJECTED',
+        'DOCTOR_VERIFICATION_REVOKED',
       ],
       required: [true, 'Notification type is required'],
       index: true,
@@ -58,6 +65,8 @@ const notificationSchema = new mongoose.Schema(
       appointmentId: { type: String, trim: true },
       completedAt: { type: Date },
       actionLabel: { type: String, trim: true },
+      dependentId: { type: String, trim: true },
+      patientType: { type: String, trim: true },
     },
     actionLabel: {
       type: String,

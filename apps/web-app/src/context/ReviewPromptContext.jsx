@@ -337,6 +337,7 @@ export function ReviewPromptProvider({ children }) {
         consultationDate={
           activeAppointment?.consultationDate || activeAppointment?.appointmentDate
         }
+        isCaregiverReview={activeAppointment?.patientType === 'DEPENDENT'}
         isSubmitting={isSubmitting}
         error={submitError}
       />

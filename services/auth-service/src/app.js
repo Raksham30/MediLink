@@ -4,6 +4,8 @@ const cors = require('cors');
 const morgan = require('morgan');
 const cookieParser = require('cookie-parser');
 const authRoutes = require('./routes/authRoutes');
+const userRoutes = require('./routes/userRoutes');
+const familyMemberRoutes = require('./routes/familyMemberRoutes');
 const internalRoutes = require('./routes/internalRoutes');
 const { errorHandler } = require('./middleware/errorHandler');
 
@@ -41,6 +43,8 @@ app.get('/health', (req, res) => {
 
 // ── API routes ──────────────────────────────────────────────
 app.use('/api/auth', authRoutes);
+app.use('/api/users', userRoutes);
+app.use('/api/family-members', familyMemberRoutes);
 app.use('/internal/users', internalRoutes);
 
 // ── 404 handler ─────────────────────────────────────────────

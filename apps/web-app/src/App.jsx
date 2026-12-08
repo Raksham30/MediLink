@@ -1,6 +1,7 @@
 import React from 'react';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { AuthProvider, useAuth } from './context/AuthContext';
+import { LocationProvider } from './context/LocationContext';
 import { ReviewPromptProvider } from './context/ReviewPromptContext';
 import ProtectedRoute from './components/ProtectedRoute';
 
@@ -9,7 +10,14 @@ import PublicDoctorProfile from './pages/PublicDoctorProfile';
 import AdminDashboard from './pages/AdminDashboard';
 import HospitalDetail from './pages/HospitalDetail';
 import DoctorDashboard from './pages/DoctorDashboard';
+import DoctorProfilePage from './pages/DoctorProfilePage';
+import ConsultationWorkspacePage from './pages/ConsultationWorkspacePage';
 import PatientDashboard from './pages/PatientDashboard';
+import PatientProfilePage from './pages/PatientProfilePage';
+import FamilyMembersPage from './pages/FamilyMembersPage';
+import MedicalRecordsPage from './pages/MedicalRecordsPage';
+import FamilyMemberRecordsPage from './pages/FamilyMemberRecordsPage';
+import MedicalReportsPage from './pages/MedicalReportsPage';
 import CheckoutPage from './pages/CheckoutPage';
 
 function RootRedirect() {
@@ -35,9 +43,10 @@ function RootRedirect() {
 export default function App() {
   return (
     <AuthProvider>
-      <BrowserRouter>
-        <ReviewPromptProvider>
-          <Routes>
+      <LocationProvider>
+        <BrowserRouter>
+          <ReviewPromptProvider>
+            <Routes>
             {/* Public Auth & Doctor Profile Routes */}
             <Route path="/login" element={<AuthPage />} />
             <Route path="/doctors/:doctorId" element={<PublicDoctorProfile />} />
@@ -68,12 +77,28 @@ export default function App() {
             }
           />
 
-          {/* Doctor Protected Route */}
+          {/* Doctor Protected Routes */}
           <Route
             path="/doctor"
             element={
               <ProtectedRoute allowedRoles={['doctor']}>
                 <DoctorDashboard />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/doctor/profile"
+            element={
+              <ProtectedRoute allowedRoles={['doctor']}>
+                <DoctorProfilePage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/doctor/appointments/:appointmentId/consultation"
+            element={
+              <ProtectedRoute allowedRoles={['doctor']}>
+                <ConsultationWorkspacePage />
               </ProtectedRoute>
             }
           />
@@ -84,6 +109,46 @@ export default function App() {
             element={
               <ProtectedRoute allowedRoles={['patient']}>
                 <PatientDashboard />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/patient/profile"
+            element={
+              <ProtectedRoute allowedRoles={['patient']}>
+                <PatientProfilePage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/patient/family-members"
+            element={
+              <ProtectedRoute allowedRoles={['patient']}>
+                <FamilyMembersPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/patient/medical-records"
+            element={
+              <ProtectedRoute allowedRoles={['patient']}>
+                <MedicalRecordsPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/patient/medical-records/family/:dependentId"
+            element={
+              <ProtectedRoute allowedRoles={['patient']}>
+                <FamilyMemberRecordsPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/patient/medical-records/reports"
+            element={
+              <ProtectedRoute allowedRoles={['patient']}>
+                <MedicalReportsPage />
               </ProtectedRoute>
             }
           />
@@ -107,9 +172,10 @@ export default function App() {
           {/* Root & Catch-all Redirect */}
           <Route path="/" element={<RootRedirect />} />
           <Route path="*" element={<RootRedirect />} />
-          </Routes>
-        </ReviewPromptProvider>
-      </BrowserRouter>
+            </Routes>
+          </ReviewPromptProvider>
+        </BrowserRouter>
+      </LocationProvider>
     </AuthProvider>
   );
 }

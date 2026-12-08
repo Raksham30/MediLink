@@ -297,6 +297,7 @@ async function createOrRestoreReview({
   doctorId,
   patientId,
   hospitalId,
+  isCaregiverReview = false,
   rating,
   feedback = '',
   reviewerSnapshot,
@@ -323,6 +324,7 @@ async function createOrRestoreReview({
       existing.doctorId = cleanDoctorId;
       existing.patientId = String(patientId).trim();
       existing.hospitalId = String(hospitalId).trim();
+      existing.isCaregiverReview = Boolean(isCaregiverReview);
       existing.rating = rating;
       existing.feedback = feedback;
       existing.reviewerSnapshot = reviewerSnapshot;
@@ -349,6 +351,7 @@ async function createOrRestoreReview({
             doctorId: cleanDoctorId,
             patientId: String(patientId).trim(),
             hospitalId: String(hospitalId).trim(),
+            isCaregiverReview: Boolean(isCaregiverReview),
             rating,
             feedback,
             reviewerSnapshot,

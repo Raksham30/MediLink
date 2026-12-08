@@ -280,7 +280,7 @@ export default function CancellationModal({
                   <User size={12} /> Patient
                 </div>
                 <div style={{ fontSize: '0.875rem', fontWeight: 600, color: 'var(--slate-800)' }}>
-                  {appointment.patientName || appointment.patientId}
+                  {appointment.patientSnapshot?.fullName || appointment.patientName || appointment.patientId}
                 </div>
               </div>
 

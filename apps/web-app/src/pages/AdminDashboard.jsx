@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import Navbar from '../components/Navbar';
 import AddHospitalModal from '../components/AddHospitalModal';
+import AdminDoctorVerificationPanel from '../components/AdminDoctorVerificationPanel';
 import { authFetch } from '../utils/api';
 import { formatFeeDisplay, formatINR } from '../utils/currency';
 
@@ -935,13 +936,12 @@ export default function AdminDashboard() {
                         </td>
                         <td>
                           <span
-                            className={`badge ${
-                              tx.status === 'captured'
-                                ? 'status-confirmed'
-                                : tx.status === 'failed' || tx.status === 'expired'
+                            className={`badge ${tx.status === 'captured'
+                              ? 'status-confirmed'
+                              : tx.status === 'failed' || tx.status === 'expired'
                                 ? 'status-cancelled'
                                 : 'status-pending'
-                            }`}
+                              }`}
                           >
                             {tx.status}
                           </span>
@@ -987,6 +987,8 @@ export default function AdminDashboard() {
             </>
           )}
         </div>
+
+        <AdminDoctorVerificationPanel auth={{ accessToken, refreshAccessToken }} />
       </main>
 
       {isAddHospitalOpen && (

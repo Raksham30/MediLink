@@ -51,6 +51,7 @@ export default function ReviewModal({
   consultationDate,
   initialRating = null,
   initialFeedback = '',
+  isCaregiverReview = false,
   isSubmitting = false,
   error = null,
   requireConsent = true,
@@ -187,6 +188,11 @@ export default function ReviewModal({
         </button>
 
         <h2 id={headingId}>How was your consultation?</h2>
+        {isCaregiverReview && (
+          <div style={{ marginBottom: '0.65rem' }}>
+            <span className="review-edited-badge">Caregiver review</span>
+          </div>
+        )}
 
         <div id={metaId} className="review-person">
           {resolvedAvatarUrl && !imageError ? (

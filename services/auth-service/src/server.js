@@ -1,4 +1,8 @@
 require('dotenv').config();
+const { validateRuntimeConfig } = require('./utils/runtimeConfig');
+
+validateRuntimeConfig();
+
 const app = require('./app');
 const connectDB = require('./config/db');
 const seedFixedUsers = require('./scripts/seedFixedUsers');

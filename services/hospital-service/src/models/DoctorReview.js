@@ -64,6 +64,10 @@ const doctorReviewSchema = new mongoose.Schema(
       required: true,
       default: true,
     },
+    isCaregiverReview: {
+      type: Boolean,
+      default: false,
+    },
     status: {
       type: String,
       enum: {
