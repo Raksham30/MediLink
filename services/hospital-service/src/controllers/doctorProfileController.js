@@ -80,13 +80,19 @@ const getOrCreateDoctorProfile = async (doctorId) => {
 
   if (!profile) {
     const firstHospitalDoc = affiliations[0] || {};
-    profile = await DoctorProfile.create({
-      doctorId,
-      professionalName: authAccount?.name || firstHospitalDoc.doctorNameInHospital || 'Doctor',
-      photoUrl: authAccount?.avatarUrl || '',
-      specialization: firstHospitalDoc.specialization || 'General Medicine',
-      verificationStatus: 'NOT_SUBMITTED',
-    });
+    profile = await DoctorProfile.findOneAndUpdate(
+      { doctorId },
+      {
+        $setOnInsert: {
+          doctorId,
+          professionalName: authAccount?.name || firstHospitalDoc.doctorNameInHospital || 'Doctor',
+          photoUrl: authAccount?.avatarUrl || '',
+          specialization: firstHospitalDoc.specialization || 'General Medicine',
+          verificationStatus: 'NOT_SUBMITTED',
+        },
+      },
+      { upsert: true, new: true }
+    );
   } else if (authAccount && typeof authAccount.avatarUrl === 'string' && authAccount.avatarUrl !== profile.photoUrl) {
     profile.photoUrl = authAccount.avatarUrl;
     await profile.save();
