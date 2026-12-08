@@ -117,7 +117,10 @@ describe('Hierarchical Consultation Pricing Module', () => {
   test('2. New hospital defaults to 200 paise (₹2) and doctors/categories inherit it', async () => {
     const createRes = await fetch(`${baseUrl}/api/hospitals`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${adminToken}`,
+      },
       body: JSON.stringify({
         name: 'Pricing Test Hospital ' + Date.now(),
         address: '100 Test Way',
@@ -140,7 +143,10 @@ describe('Hierarchical Consultation Pricing Module', () => {
     ]) {
       const addRes = await fetch(`${baseUrl}/api/hospitals/${hospitalId}/doctors`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${adminToken}`,
+        },
         body: JSON.stringify(doc),
       });
       assert.equal(addRes.status, 201);

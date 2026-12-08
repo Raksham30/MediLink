@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import fs from 'node:fs/promises';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
@@ -68,9 +68,9 @@ test.before(async () => {
     }),
   ]);
 
-  Selector = (await import(selectorOut)).default;
-  ManageSharing = (await import(shareOut)).default;
-  UploadModal = (await import(uploadOut)).default;
+  Selector = (await import(pathToFileURL(selectorOut).href)).default;
+  ManageSharing = (await import(pathToFileURL(shareOut).href)).default;
+  UploadModal = (await import(pathToFileURL(uploadOut).href)).default;
 });
 
 test.after(async () => {

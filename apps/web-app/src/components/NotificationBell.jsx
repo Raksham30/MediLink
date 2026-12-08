@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useAuth } from '../context/AuthContext';
+import { authFetch } from '../utils/api';
 import { useReviewPrompt } from '../context/ReviewPromptContext';
 import { notifyAppointmentsUpdated } from '../utils/reviewPromptLogic';
 import {
@@ -18,7 +19,7 @@ import {
 const APPOINTMENT_API_URL = import.meta.env.VITE_APPOINTMENT_API_URL || 'http://localhost:5003';
 
 export default function NotificationBell() {
-  const { user } = useAuth();
+  const { user, accessToken, refreshAccessToken } = useAuth();
   const { openReviewForNotification } = useReviewPrompt() || {};
   const [notifications, setNotifications] = useState([]);
   const [unreadCount, setUnreadCount] = useState(0);
@@ -32,7 +33,11 @@ export default function NotificationBell() {
     if (!user?.id) return;
     try {
       setLoading(true);
-      const res = await fetch(`${APPOINTMENT_API_URL}/api/notifications/recipient/${user.id}?limit=30`);
+      const res = await authFetch(
+        `${APPOINTMENT_API_URL}/api/notifications/recipient/${user.id}?limit=30`,
+        {},
+        { accessToken, refreshAccessToken }
+      );
       if (!res.ok) return;
       const data = await res.json();
       if (data.success) {
@@ -86,9 +91,11 @@ export default function NotificationBell() {
 
   const markAsRead = async (notificationId) => {
     try {
-      const res = await fetch(`${APPOINTMENT_API_URL}/api/notifications/${notificationId}/read`, {
-        method: 'PATCH',
-      });
+      const res = await authFetch(
+        `${APPOINTMENT_API_URL}/api/notifications/${notificationId}/read`,
+        { method: 'PATCH' },
+        { accessToken, refreshAccessToken }
+      );
       if (res.ok) {
         setNotifications((prev) =>
           prev.map((n) => (n._id === notificationId ? { ...n, read: true } : n))
@@ -103,9 +110,11 @@ export default function NotificationBell() {
   const markAllAsRead = async () => {
     if (!user?.id) return;
     try {
-      const res = await fetch(`${APPOINTMENT_API_URL}/api/notifications/recipient/${user.id}/read-all`, {
-        method: 'PATCH',
-      });
+      const res = await authFetch(
+        `${APPOINTMENT_API_URL}/api/notifications/recipient/${user.id}/read-all`,
+        { method: 'PATCH' },
+        { accessToken, refreshAccessToken }
+      );
       if (res.ok) {
         setNotifications((prev) => prev.map((n) => ({ ...n, read: true })));
         setUnreadCount(0);
@@ -118,9 +127,11 @@ export default function NotificationBell() {
   const clearAllNotifications = async () => {
     if (!user?.id) return;
     try {
-      const res = await fetch(`${APPOINTMENT_API_URL}/api/notifications/recipient/${user.id}`, {
-        method: 'DELETE',
-      });
+      const res = await authFetch(
+        `${APPOINTMENT_API_URL}/api/notifications/recipient/${user.id}`,
+        { method: 'DELETE' },
+        { accessToken, refreshAccessToken }
+      );
       if (res.ok) {
         setNotifications([]);
         setUnreadCount(0);

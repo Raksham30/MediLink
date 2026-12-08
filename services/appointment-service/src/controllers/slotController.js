@@ -650,10 +650,126 @@ const releaseHold = async (req, res, next) => {
   }
 };
 
+/**
+ * POST /internal/appointments/availability/batch
+ * Body: { doctorIds: string[], daysAhead?: number, timezoneOffset?: number }
+ * Returns each doctor's earliest currently available slot without creating slot docs or holds.
+ */
+const getBatchAvailabilityInternal = async (req, res, next) => {
+  try {
+    const rawDoctorIds = Array.isArray(req.body?.doctorIds) ? req.body.doctorIds : [];
+    const doctorIds = [...new Set(rawDoctorIds.map((id) => String(id).trim()).filter(Boolean))].slice(0, 30);
+
+    if (doctorIds.length === 0) {
+      return res.status(200).json({
+        success: true,
+        availability: {},
+      });
+    }
+
+    const daysAhead = Math.min(14, Math.max(1, Number.parseInt(req.body?.daysAhead, 10) || 7));
+    const now = new Date();
+    const tzOffset =
+      req.body?.timezoneOffset !== undefined && Number.isFinite(Number(req.body.timezoneOffset))
+        ? Number(req.body.timezoneOffset)
+        : -330; // Default Asia/Kolkata (-330 mins)
+
+    const clientNow = new Date(now.getTime() - tzOffset * 60000);
+    const clientTodayStr = clientNow.toISOString().split('T')[0];
+    const clientHour = clientNow.getUTCHours();
+    const clientMinute = clientNow.getUTCMinutes();
+
+    const [startYear, startMonth, startDay] = clientTodayStr.split('-').map(Number);
+    const dateStrings = [];
+    for (let d = 0; d < daysAhead; d += 1) {
+      const dt = new Date(Date.UTC(startYear, startMonth - 1, startDay + d));
+      dateStrings.push(dt.toISOString().split('T')[0]);
+    }
+
+    const startOfWindow = new Date(Date.UTC(startYear, startMonth - 1, startDay, 0, 0, 0, 0));
+    const endOfWindow = new Date(Date.UTC(startYear, startMonth - 1, startDay + daysAhead - 1, 23, 59, 59, 999));
+
+    const [appointments, holds] = await Promise.all([
+      Appointment.find({
+        doctorId: { $in: doctorIds },
+        date: { $gte: startOfWindow, $lte: endOfWindow },
+        status: { $ne: 'cancelled' },
+      })
+        .select('doctorId date')
+        .lean(),
+      SlotHold.find({
+        doctorId: { $in: doctorIds },
+        date: { $gte: startOfWindow, $lte: endOfWindow },
+        status: 'held',
+        expiresAt: { $gt: now },
+      })
+        .select('doctorId date')
+        .lean(),
+    ]);
+
+    const unavailableByDoctor = new Map();
+    for (const id of doctorIds) {
+      unavailableByDoctor.set(id, new Set());
+    }
+    for (const appt of appointments) {
+      const set = unavailableByDoctor.get(String(appt.doctorId));
+      if (set) set.add(new Date(appt.date).getTime());
+    }
+    for (const hold of holds) {
+      const set = unavailableByDoctor.get(String(hold.doctorId));
+      if (set) set.add(new Date(hold.date).getTime());
+    }
+
+    const availability = {};
+    for (const doctorId of doctorIds) {
+      const taken = unavailableByDoctor.get(doctorId) || new Set();
+      let earliest = null;
+
+      for (let dayOffset = 0; dayOffset < dateStrings.length; dayOffset += 1) {
+        const dateStr = dateStrings[dayOffset];
+        const daySlots = generateDaySlots(dateStr);
+
+        for (const slot of daySlots) {
+          const slotMs = slot.dateObj.getTime();
+          if (taken.has(slotMs)) continue;
+
+          if (dayOffset === 0) {
+            const [sHour, sMinute] = slot.rawTime.split(':').map(Number);
+            if (sHour < clientHour || (sHour === clientHour && sMinute <= clientMinute)) {
+              continue;
+            }
+          }
+
+          earliest = {
+            datetime: slot.datetime,
+            date: dateStr,
+            time: slot.time,
+            rawTime: slot.rawTime,
+            daysFromToday: dayOffset,
+          };
+          break;
+        }
+
+        if (earliest) break;
+      }
+
+      availability[doctorId] = earliest;
+    }
+
+    return res.status(200).json({
+      success: true,
+      availability,
+    });
+  } catch (error) {
+    return next(error);
+  }
+};
+
 module.exports = {
   getAvailableSlots,
   holdSlot,
   checkoutHold,
   releaseHold,
   generateDaySlots,
+  getBatchAvailabilityInternal,
 };

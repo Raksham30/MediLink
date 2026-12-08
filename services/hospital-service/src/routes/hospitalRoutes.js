@@ -25,7 +25,7 @@ const router = express.Router();
 // ── Routes ──────────────────────────────────────────────────
 // Note: Specific lookup sub-routes MUST be defined before /:id
 router.get('/', getAllHospitals);
-router.post('/', createHospital);
+router.post('/', verifyToken, requireRole('admin'), createHospital);
 router.get('/public', getPublicHospitals);
 router.get('/discover', publicReviewLimiter, discoverHospitals);
 router.get('/by-doctor/:doctorId', getHospitalByDoctorId);
@@ -63,7 +63,7 @@ router.get('/:hospitalId/doctors/:doctorId/pricing', getDoctorPricing);
 router.get('/:id', getHospitalById);
 
 // ── Doctor Assignment Management ────────────────────────────
-router.post('/:hospitalId/doctors', addDoctorToHospital);
-router.delete('/:hospitalId/doctors/:doctorId', removeDoctorFromHospital);
+router.post('/:hospitalId/doctors', verifyToken, requireRole('admin'), addDoctorToHospital);
+router.delete('/:hospitalId/doctors/:doctorId', verifyToken, requireRole('admin'), removeDoctorFromHospital);
 
 module.exports = router;

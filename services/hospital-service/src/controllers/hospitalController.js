@@ -249,6 +249,15 @@ const addDoctorToHospital = async (req, res, next) => {
       });
     }
 
+    const ownership = assertAdminOwnsHospital(hospital, req.user);
+    if (!ownership.ok) {
+      return res.status(ownership.status).json({
+        success: false,
+        message: ownership.message,
+        code: ownership.status,
+      });
+    }
+
     const doctorExists = hospital.doctors.some((d) => d.doctorId === doctorId.toString());
     if (doctorExists) {
       return res.status(409).json({
@@ -299,6 +308,15 @@ const removeDoctorFromHospital = async (req, res, next) => {
         success: false,
         message: `Hospital not found with id: ${hospitalId}`,
         code: 404,
+      });
+    }
+
+    const ownership = assertAdminOwnsHospital(hospital, req.user);
+    if (!ownership.ok) {
+      return res.status(ownership.status).json({
+        success: false,
+        message: ownership.message,
+        code: ownership.status,
       });
     }
 

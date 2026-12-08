@@ -3,6 +3,7 @@ const helmet = require('helmet');
 const cors = require('cors');
 const morgan = require('morgan');
 const paymentRoutes = require('./routes/paymentRoutes');
+const internalRoutes = require('./routes/internalRoutes');
 const { handleRazorpayWebhook } = require('./controllers/webhookController');
 const { errorHandler } = require('./middleware/errorHandler');
 
@@ -49,6 +50,7 @@ app.get('/health', (req, res) => {
 
 // ── Payment API routes ──────────────────────────────────────
 app.use('/api/payments', paymentRoutes);
+app.use('/internal/payments', internalRoutes);
 
 // ── 404 handler ─────────────────────────────────────────────
 app.use((req, res) => {

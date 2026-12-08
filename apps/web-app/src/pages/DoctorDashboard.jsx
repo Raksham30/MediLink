@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
+import { authFetch } from '../utils/api';
 import Navbar from '../components/Navbar';
 import CancellationModal from '../components/CancellationModal';
 import { DoctorReviewsDashboard } from '../components/reviews';
@@ -23,7 +24,7 @@ const APPOINTMENT_API_URL = import.meta.env.VITE_APPOINTMENT_API_URL || 'http://
 const APPOINTMENTS_PREVIEW_COUNT = 5;
 
 export default function DoctorDashboard() {
-  const { user, accessToken } = useAuth();
+  const { user, accessToken, refreshAccessToken } = useAuth();
 
   const [hospital, setHospital] = useState(null);
   const [appointments, setAppointments] = useState([]);
@@ -59,7 +60,11 @@ export default function DoctorDashboard() {
     try {
       setLoadingAppointments(true);
       setAppointmentsError(null);
-      const res = await fetch(`${APPOINTMENT_API_URL}/api/appointments/doctor/${user.id}`);
+      const res = await authFetch(
+        `${APPOINTMENT_API_URL}/api/appointments/doctor/${user.id}`,
+        {},
+        { accessToken, refreshAccessToken }
+      );
       const data = await res.json();
       if (!res.ok) {
         throw new Error(data.message || 'Failed to load appointments');

@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { pathToFileURL as __toFileUrl } from 'node:url';
 import fs from 'node:fs/promises';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
@@ -40,7 +41,7 @@ async function loadModule(relPath) {
     loader: { '.css': 'empty' },
     define: { 'import.meta.env': '{}' },
   });
-  return import(outfile);
+  return import(__toFileUrl(outfile).href);
 }
 
 test('Location Discovery — formatDistanceLabel formats meters, km, and city centre suffix', async () => {

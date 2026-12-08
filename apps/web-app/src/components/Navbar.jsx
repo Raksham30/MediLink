@@ -2,7 +2,7 @@ import React from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { useLocation } from '../context/LocationContext';
-import { Activity, ChevronDown, LogOut, MapPin, User as UserIcon } from 'lucide-react';
+import { Activity, Bot, ChevronDown, LogOut, MapPin, User as UserIcon } from 'lucide-react';
 import NotificationBell from './NotificationBell';
 import LocationSelectorModal from './LocationSelectorModal';
 
@@ -60,6 +60,27 @@ export default function Navbar() {
         </Link>
 
         <div className="nav-user-section" style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', flexWrap: 'wrap' }}>
+          {user.role === 'patient' && (
+            <Link
+              to="/ai-assistant"
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '6px',
+                padding: '6px 12px',
+                borderRadius: '999px',
+                border: '1px solid #99f6e4',
+                background: '#ffffff',
+                color: '#0f766e',
+                fontSize: '0.82rem',
+                fontWeight: 600,
+                textDecoration: 'none',
+              }}
+            >
+              <Bot size={14} aria-hidden="true" />
+              <span>AI Health Assistant</span>
+            </Link>
+          )}
           {locContext && user.role === 'patient' && (
             <button
               type="button"

@@ -48,3 +48,4 @@ export {
   default as DoctorReviewsDashboard,
   DOCTOR_DASHBOARD_PAGE_SIZE,
 } from './DoctorReviewsDashboard.jsx';
+export { default as AdminReviewModeration } from './AdminReviewModeration.jsx';

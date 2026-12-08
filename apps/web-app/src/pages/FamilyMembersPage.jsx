@@ -10,6 +10,7 @@ import {
   Users,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext.jsx';
+import { authFetch } from '../utils/api.js';
 import Navbar from '../components/Navbar.jsx';
 import FamilyMemberModal from '../components/FamilyMemberModal.jsx';
 import {
@@ -54,7 +55,11 @@ export default function FamilyMembersPage() {
           { status: statusFilter },
           { accessToken, refreshAccessToken }
         ),
-        fetch(`${APPOINTMENT_API_URL}/api/appointments/patient/${user.id}`)
+        authFetch(
+          `${APPOINTMENT_API_URL}/api/appointments/patient/${user.id}`,
+          {},
+          { accessToken, refreshAccessToken }
+        )
           .then((r) => (r.ok ? r.json() : { data: [] }))
           .catch(() => ({ data: [] })),
       ]);

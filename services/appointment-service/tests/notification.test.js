@@ -343,9 +343,13 @@ describe('Notifications & Appointment Reminders Module', () => {
     });
 
     // Run reminder processor for 24-hour window
+    const adminToken = createToken('admin-notif-1', 'admin');
     const scanRes = await fetch(`${baseUrl}/api/notifications/reminders/process`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${adminToken}`,
+      },
       body: JSON.stringify({ windowHours: 24, referenceTime: now.toISOString() }),
     });
 
@@ -371,7 +375,10 @@ describe('Notifications & Appointment Reminders Module', () => {
     // 3. Retry scan — verify duplicate reminders are skipped
     const retryRes = await fetch(`${baseUrl}/api/notifications/reminders/process`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${adminToken}`,
+      },
       body: JSON.stringify({ windowHours: 24, referenceTime: now.toISOString() }),
     });
     const retryData = await retryRes.json();
@@ -418,8 +425,13 @@ describe('Notifications & Appointment Reminders Module', () => {
   });
 
   test('8. Notifications API: retrieval, unread count, and mark-as-read endpoints', async () => {
+    const emmaToken = createToken(TEST_PATIENT_EMMA, 'patient');
+    const authHeaders = { Authorization: `Bearer ${emmaToken}` };
+
     // 1. Fetch notifications for Emma
-    const getRes = await fetch(`${baseUrl}/api/notifications/recipient/${TEST_PATIENT_EMMA}`);
+    const getRes = await fetch(`${baseUrl}/api/notifications/recipient/${TEST_PATIENT_EMMA}`, {
+      headers: authHeaders,
+    });
     assert.equal(getRes.status, 200);
     const getData = await getRes.json();
     assert.equal(getData.success, true);
@@ -429,6 +441,7 @@ describe('Notifications & Appointment Reminders Module', () => {
     // 2. Mark single notification as read
     const patchRes = await fetch(`${baseUrl}/api/notifications/${emmaBookingNotificationId}/read`, {
       method: 'PATCH',
+      headers: authHeaders,
     });
     assert.equal(patchRes.status, 200);
     const patchData = await patchRes.json();
@@ -438,20 +451,23 @@ describe('Notifications & Appointment Reminders Module', () => {
     // 3. Mark all as read
     const markAllRes = await fetch(
       `${baseUrl}/api/notifications/recipient/${TEST_PATIENT_EMMA}/read-all`,
-      { method: 'PATCH' }
+      { method: 'PATCH', headers: authHeaders }
     );
     assert.equal(markAllRes.status, 200);
     const markAllData = await markAllRes.json();
     assert.equal(markAllData.success, true);
 
     // 4. Verify unread count is now 0
-    const verifyRes = await fetch(`${baseUrl}/api/notifications/recipient/${TEST_PATIENT_EMMA}`);
+    const verifyRes = await fetch(`${baseUrl}/api/notifications/recipient/${TEST_PATIENT_EMMA}`, {
+      headers: authHeaders,
+    });
     const verifyData = await verifyRes.json();
     assert.equal(verifyData.unreadCount, 0);
 
     // 5. Appointment audit endpoint
     const auditRes = await fetch(
-      `${baseUrl}/api/notifications/appointment/${createdAppointmentId}`
+      `${baseUrl}/api/notifications/appointment/${createdAppointmentId}`,
+      { headers: authHeaders }
     );
     assert.equal(auditRes.status, 200);
     const auditData = await auditRes.json();

@@ -19,6 +19,7 @@ import MedicalRecordsPage from './pages/MedicalRecordsPage';
 import FamilyMemberRecordsPage from './pages/FamilyMemberRecordsPage';
 import MedicalReportsPage from './pages/MedicalReportsPage';
 import CheckoutPage from './pages/CheckoutPage';
+import AiAssistantPage from './pages/AiAssistantPage';
 
 function RootRedirect() {
   const { user, loading } = useAuth();
@@ -104,6 +105,22 @@ export default function App() {
           />
 
           {/* Patient Protected Route */}
+          <Route
+            path="/ai-assistant"
+            element={
+              <ProtectedRoute allowedRoles={['patient']}>
+                <AiAssistantPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/book-appointment"
+            element={
+              <ProtectedRoute allowedRoles={['patient']}>
+                <PatientDashboard />
+              </ProtectedRoute>
+            }
+          />
           <Route
             path="/patient"
             element={

@@ -382,9 +382,11 @@ describe('Appointment Cancellation Module', () => {
   });
 
   test('9. Notification API Contract (Member 3): retrieval endpoints for cancellation events', async () => {
+    const doctor1Token = createToken(TEST_DOCTOR_1, 'doctor');
     // 1. Single appointment cancellation event retrieval
     const resSingle = await fetch(
-      `${baseUrl}/api/appointments/${aliceAppointmentId}/cancellation-event`
+      `${baseUrl}/api/appointments/${aliceAppointmentId}/cancellation-event`,
+      { headers: { Authorization: `Bearer ${doctor1Token}` } }
     );
     assert.equal(resSingle.status, 200);
     const dataSingle = await resSingle.json();
@@ -394,7 +396,9 @@ describe('Appointment Cancellation Module', () => {
     assert.ok(dataSingle.data.recipients.length >= 2);
 
     // 2. Cancellation events listing for notification queue workers
-    const resList = await fetch(`${baseUrl}/api/appointments/events/cancellations?limit=10`);
+    const resList = await fetch(`${baseUrl}/api/appointments/events/cancellations?limit=10`, {
+      headers: { Authorization: `Bearer ${doctor1Token}` },
+    });
     assert.equal(resList.status, 200);
     const dataList = await resList.json();
     assert.equal(dataList.success, true);

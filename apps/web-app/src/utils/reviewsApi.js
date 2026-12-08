@@ -322,3 +322,87 @@ export async function reportReview(
   );
   return parseJsonResponse(res, 'Failed to report review.');
 }
+
+/**
+ * Admin: list reported reviews for moderation.
+ * GET /api/reviews/admin/reports
+ */
+export async function getAdminReviewReports(
+  { status = 'OPEN', page = 1, limit = 20 } = {},
+  auth = {},
+  { baseUrl = getHospitalApiUrl() } = {}
+) {
+  const qs = buildQueryString({ status, page, limit });
+  const res = await authFetch(
+    `${baseUrl}/api/reviews/admin/reports${qs}`,
+    { method: 'GET' },
+    auth
+  );
+  return parseJsonResponse(res, 'Failed to load reported reviews.');
+}
+
+/**
+ * Admin: hide a review with a moderation reason.
+ * POST /api/reviews/admin/:reviewId/hide
+ */
+export async function adminHideReview(
+  reviewId,
+  reason,
+  auth = {},
+  { baseUrl = getHospitalApiUrl() } = {}
+) {
+  const encodedReviewId = requireParam(reviewId, 'reviewId');
+  const res = await authFetch(
+    `${baseUrl}/api/reviews/admin/${encodedReviewId}/hide`,
+    {
+      method: 'POST',
+      body: JSON.stringify({ reason }),
+    },
+    auth
+  );
+  return parseJsonResponse(res, 'Failed to hide review.');
+}
+
+/**
+ * Admin: restore a hidden review.
+ * POST /api/reviews/admin/:reviewId/restore
+ */
+export async function adminRestoreReview(
+  reviewId,
+  reason = '',
+  auth = {},
+  { baseUrl = getHospitalApiUrl() } = {}
+) {
+  const encodedReviewId = requireParam(reviewId, 'reviewId');
+  const res = await authFetch(
+    `${baseUrl}/api/reviews/admin/${encodedReviewId}/restore`,
+    {
+      method: 'POST',
+      body: JSON.stringify({ reason }),
+    },
+    auth
+  );
+  return parseJsonResponse(res, 'Failed to restore review.');
+}
+
+/**
+ * Admin: dismiss a review report without hiding the review.
+ * POST /api/reviews/admin/reports/:reportId/dismiss
+ */
+export async function adminDismissReviewReport(
+  reportId,
+  reason = '',
+  auth = {},
+  { baseUrl = getHospitalApiUrl() } = {}
+) {
+  const encodedReportId = requireParam(reportId, 'reportId');
+  const res = await authFetch(
+    `${baseUrl}/api/reviews/admin/reports/${encodedReportId}/dismiss`,
+    {
+      method: 'POST',
+      body: JSON.stringify({ reason }),
+    },
+    auth
+  );
+  return parseJsonResponse(res, 'Failed to dismiss review report.');
+}

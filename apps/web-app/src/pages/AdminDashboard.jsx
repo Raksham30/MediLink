@@ -4,6 +4,7 @@ import { useAuth } from '../context/AuthContext';
 import Navbar from '../components/Navbar';
 import AddHospitalModal from '../components/AddHospitalModal';
 import AdminDoctorVerificationPanel from '../components/AdminDoctorVerificationPanel';
+import { AdminReviewModeration } from '../components/reviews';
 import { authFetch } from '../utils/api';
 import { formatFeeDisplay, formatINR } from '../utils/currency';
 
@@ -989,6 +990,7 @@ export default function AdminDashboard() {
         </div>
 
         <AdminDoctorVerificationPanel auth={{ accessToken, refreshAccessToken }} />
+        <AdminReviewModeration auth={{ accessToken, refreshAccessToken }} />
       </main>
 
       {isAddHospitalOpen && (

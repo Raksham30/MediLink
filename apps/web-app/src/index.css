@@ -91,6 +91,12 @@ body {
   box-shadow: var(--shadow-sm);
 }
 
+@media (max-width: 900px) {
+  .navbar {
+    position: static;
+  }
+}
+
 .navbar-inner {
   max-width: 1200px;
   margin: 0 auto;

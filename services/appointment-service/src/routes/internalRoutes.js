@@ -8,6 +8,7 @@ const {
   finalizeAppointmentInternal,
   markReviewSubmittedInternal,
 } = require('../controllers/appointmentController');
+const { getBatchAvailabilityInternal } = require('../controllers/slotController');
 const { verifyInternalService } = require('../middleware/auth');
 const notificationService = require('../services/notificationService');
 
@@ -66,6 +67,7 @@ router.post('/notifications/dispatch', async (req, res, next) => {
 
 router.get('/holds/:holdId', getHoldInternal);
 router.post('/confirm-payment', confirmPaymentInternal);
+router.post('/availability/batch', getBatchAvailabilityInternal);
 router.get('/patients/:patientId/completed', listCompletedAppointmentsInternal);
 router.get('/:appointmentId/review-eligibility', getReviewEligibilityInternal);
 router.get('/:appointmentId/share-eligibility', getShareEligibilityInternal);

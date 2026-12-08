@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { pathToFileURL as __toFileUrl } from 'node:url';
 import fs from 'node:fs/promises';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
@@ -40,7 +41,7 @@ test.before(async () => {
     define: { 'import.meta.env': '{}' },
   });
 
-  FamilyMemberModal = (await import(outfile)).default;
+  FamilyMemberModal = (await import(__toFileUrl(outfile).href)).default;
 });
 
 test.after(async () => {

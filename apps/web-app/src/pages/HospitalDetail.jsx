@@ -157,11 +157,12 @@ export default function HospitalDetail() {
     setActionError(null);
 
     try {
-      const res = await fetch(
+      const res = await authFetch(
         `${HOSPITAL_API_URL}/api/hospitals/${hospital._id}/doctors/${doctor.doctorId}`,
         {
           method: 'DELETE',
-        }
+        },
+        { accessToken, refreshAccessToken }
       );
 
       const data = await res.json();

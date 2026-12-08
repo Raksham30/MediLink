@@ -6,6 +6,7 @@ import HospitalDiscoverySection from '../components/HospitalDiscoverySection';
 import BookingModal from '../components/BookingModal';
 import { fetchHospitalDetailById } from '../utils/locationsApi';
 import CancellationModal from '../components/CancellationModal';
+import RescheduleModal from '../components/RescheduleModal';
 import {
   DoctorRatingBadge,
   PatientReviewActions,
@@ -74,7 +75,7 @@ export default function PatientDashboard() {
 
   const [preselectedDependent, setPreselectedDependent] = useState(null);
 
-  // Pick up success notification or preselected dependent if returning from checkout / family members
+  // Pick up success notification, preselected dependent, or AI booking handoff query params
   useEffect(() => {
     if (location.state?.bookingSuccess) {
       setBookingSuccess(location.state.bookingSuccess);
@@ -89,6 +90,56 @@ export default function PatientDashboard() {
       window.history.replaceState({}, document.title);
     }
   }, [location.state, user?.id]);
+
+  useEffect(() => {
+    const params = new URLSearchParams(location.search || '');
+    const handoffHospitalId = params.get('hospitalId');
+    const handoffDoctorId = params.get('doctorId');
+    const handoffCategoryId = params.get('categoryId');
+
+    if (!handoffHospitalId || !handoffDoctorId) return;
+
+    let active = true;
+    setSelectingHospitalId(handoffHospitalId);
+    setHospitalsError(null);
+
+    fetchHospitalDetailById(handoffHospitalId)
+      .then((fullHospital) => {
+        if (!active) return;
+        const doctorsList = (fullHospital?.doctors || []).filter((d) => d.isActive !== false);
+        const matchedDoctor = doctorsList.find(
+          (d) => String(d.doctorId) === String(handoffDoctorId)
+        );
+        if (!matchedDoctor) {
+          setHospitalsError('Selected doctor is no longer available at this hospital.');
+          return;
+        }
+        const categoriesList = fullHospital?.categories || [];
+        const matchedCategory =
+          categoriesList.find((c) => handoffCategoryId && String(c._id) === String(handoffCategoryId)) ||
+          categoriesList.find(
+            (c) =>
+              String(c.name || '').trim().toLowerCase() ===
+              String(matchedDoctor.specialization || '').trim().toLowerCase()
+          ) ||
+          null;
+
+        setSelectedHospital(fullHospital);
+        setSelectedCategory(matchedCategory?.name || matchedDoctor.specialization || null);
+        chooseDoctor(matchedDoctor);
+      })
+      .catch((err) => {
+        if (!active) return;
+        setHospitalsError(err.message || 'Could not load selected hospital or doctor.');
+      })
+      .finally(() => {
+        if (active) setSelectingHospitalId(null);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [location.search]);
 
   // ── Hospital / category / doctor browsing state ─────────────
   const [step, setStep] = useState(STEP.HOSPITALS);
@@ -120,6 +171,7 @@ export default function PatientDashboard() {
   const [loadingAppointments, setLoadingAppointments] = useState(true);
   const [appointmentsError, setAppointmentsError] = useState(null);
   const [cancellingAppointment, setCancellingAppointment] = useState(null);
+  const [reschedulingAppointment, setReschedulingAppointment] = useState(null);
   const [cancellationSuccess, setCancellationSuccess] = useState(null);
   const [showAllAppointments, setShowAllAppointments] = useState(false);
 
@@ -183,7 +235,11 @@ export default function PatientDashboard() {
       setLoadingAppointments(true);
       setAppointmentsError(null);
 
-      const res = await fetch(`${APPOINTMENT_API_URL}/api/appointments/patient/${user.id}`);
+      const res = await authFetch(
+        `${APPOINTMENT_API_URL}/api/appointments/patient/${user.id}`,
+        {},
+        { accessToken, refreshAccessToken }
+      );
       let data;
       try {
         data = await res.json();
@@ -641,6 +697,37 @@ export default function PatientDashboard() {
               Welcome back, {user?.name}. Your personal healthcare hub.
             </p>
           </div>
+        </div>
+
+        {/* AI Health Assistant Entry Card */}
+        <div
+          className="card"
+          style={{
+            marginBottom: '1.5rem',
+            background: 'linear-gradient(135deg, #f0fdfa 0%, #ffffff 100%)',
+            border: '1px solid #99f6e4',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            flexWrap: 'wrap',
+            gap: '1rem',
+          }}
+        >
+          <div>
+            <h2 style={{ fontSize: '1.1rem', fontWeight: 700, color: '#0f766e', margin: '0 0 0.25rem' }}>
+              Not sure which doctor to consult?
+            </h2>
+            <p style={{ fontSize: '0.88rem', color: 'var(--slate-600)', margin: 0 }}>
+              Describe your symptoms to MediLink AI to get care navigation guidance and matched specialists near you.
+            </p>
+          </div>
+          <Link
+            to="/ai-assistant"
+            className="btn btn-primary"
+            style={{ textDecoration: 'none' }}
+          >
+            Chat with AI
+          </Link>
         </div>
 
         {/* Patient Profile Card */}
@@ -1570,18 +1657,32 @@ export default function PatientDashboard() {
                                 }}
                               >
                                 {canCancel && (
-                                  <button
-                                    type="button"
-                                    className="btn btn-danger btn-sm"
-                                    style={{
-                                      padding: '0.25rem 0.625rem',
-                                      fontSize: '0.75rem',
-                                      fontWeight: 600,
-                                    }}
-                                    onClick={() => setCancellingAppointment(appt)}
-                                  >
-                                    Cancel
-                                  </button>
+                                  <>
+                                    <button
+                                      type="button"
+                                      className="btn btn-secondary btn-sm"
+                                      style={{
+                                        padding: '0.25rem 0.625rem',
+                                        fontSize: '0.75rem',
+                                        fontWeight: 600,
+                                      }}
+                                      onClick={() => setReschedulingAppointment(appt)}
+                                    >
+                                      Reschedule
+                                    </button>
+                                    <button
+                                      type="button"
+                                      className="btn btn-danger btn-sm"
+                                      style={{
+                                        padding: '0.25rem 0.625rem',
+                                        fontSize: '0.75rem',
+                                        fontWeight: 600,
+                                      }}
+                                      onClick={() => setCancellingAppointment(appt)}
+                                    >
+                                      Cancel
+                                    </button>
+                                  </>
                                 )}
                                 <PatientReviewActions
                                   appointment={appt}
@@ -1807,6 +1908,18 @@ export default function PatientDashboard() {
           role="patient"
           user={user}
           token={accessToken}
+        />
+      )}
+
+      {reschedulingAppointment && (
+        <RescheduleModal
+          isOpen={!!reschedulingAppointment}
+          appointment={reschedulingAppointment}
+          onClose={() => setReschedulingAppointment(null)}
+          onRescheduled={() => {
+            setBookingSuccess('Appointment rescheduled successfully.');
+            fetchAppointments();
+          }}
         />
       )}
 

@@ -8,6 +8,7 @@ const doctorProfileRoutes = require('./routes/doctorProfileRoutes');
 const doctorReviewRoutes = require('./routes/doctorReviewRoutes');
 const adminVerificationRoutes = require('./routes/adminVerificationRoutes');
 const reviewRoutes = require('./routes/reviewRoutes');
+const internalRoutes = require('./routes/internalRoutes');
 
 const app = express();
 
@@ -43,6 +44,7 @@ app.use('/api/doctors', doctorProfileRoutes);
 app.use('/api/doctors', doctorReviewRoutes);
 app.use('/api/admin', adminVerificationRoutes);
 app.use('/api/reviews', reviewRoutes);
+app.use('/internal/doctors', internalRoutes);
 
 // ── 404 handler ─────────────────────────────────────────────
 app.use((req, res) => {

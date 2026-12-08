@@ -4,6 +4,7 @@ const SlotHold = require('../models/SlotHold');
 const notificationService = require('../services/notificationService');
 const hospitalClient = require('../services/hospitalClient');
 const consultationClient = require('../services/consultationClient');
+const paymentClient = require('../services/paymentClient');
 const { resolvePatientIdentity } = require('../utils/patientIdentity');
 
 /**
@@ -675,6 +676,16 @@ const purgeOldCancelledAppointments = async () => {
 const getAppointmentsByDoctor = async (req, res, next) => {
   try {
     const { doctorId } = req.params;
+    const isAdmin = req.user?.role === 'admin';
+    const isSelfDoctor =
+      req.user?.role === 'doctor' && String(req.user.userId) === String(doctorId);
+    if (!isAdmin && !isSelfDoctor) {
+      return res.status(403).json({
+        success: false,
+        code: 403,
+        message: 'Forbidden: You are not authorized to view these doctor appointments.',
+      });
+    }
     await purgeOldCancelledAppointments();
 
     const sevenDaysAgo = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
@@ -705,6 +716,14 @@ const getAppointmentsByDoctor = async (req, res, next) => {
 const getAppointmentsByPatient = async (req, res, next) => {
   try {
     const { patientId } = req.params;
+    const isAdmin = req.user?.role === 'admin';
+    if (!isAdmin && String(req.user?.userId) !== String(patientId)) {
+      return res.status(403).json({
+        success: false,
+        code: 403,
+        message: 'Forbidden: You are not authorized to view these patient appointments.',
+      });
+    }
     const { patientType, dependentId } = req.query || {};
     await purgeOldCancelledAppointments();
 
@@ -948,24 +967,6 @@ const cancelAppointment = async (req, res, next) => {
         await session.commitTransaction();
       }
 
-      if (Array.isArray(hold.pendingSharedReportIds) && hold.pendingSharedReportIds.length > 0) {
-        try {
-          await consultationClient.activateShares({
-            holdId: String(hold._id),
-            appointmentId: String(appointment._id),
-            reportIds: hold.pendingSharedReportIds,
-            ownerUserId: resolvedBookerId,
-            patientType: resolvedPatientType,
-            dependentId: hold.dependentId || null,
-            doctorId: hold.doctorId,
-            hospitalId: hold.hospitalId,
-            consentGivenAt: hold.shareConsentGivenAt,
-          });
-        } catch (shareErr) {
-          console.error('[MedicalReportShare] Failed to activate shares on paid confirmation:', shareErr.message);
-        }
-      }
-
       try {
         await notificationService.sendCancellationNotifications({
           appointment: updatedAppointment,
@@ -985,17 +986,37 @@ const cancelAppointment = async (req, res, next) => {
         console.error('[MedicalReportShare] Failed to revoke shares on cancel:', shareErr.message);
       }
 
+      let refundTriggered = false;
+      if (updatedAppointment.paymentStatus === 'paid' && Number(updatedAppointment.amount) > 0) {
+        try {
+          const refundRes = await paymentClient.initiateCancellationRefund({
+            appointmentId: String(updatedAppointment._id),
+            reason: `Appointment cancelled by ${cancellingRole}: ${trimmedReason}`,
+          });
+          refundTriggered = Boolean(refundRes?.refunded);
+        } catch (refundErr) {
+          console.error('[PaymentRefund] Failed to trigger cancellation refund:', refundErr.message);
+        }
+      }
+
       return res.status(200).json({
         success: true,
         message: 'Appointment cancelled successfully. The slot has been released.',
         data: {
           appointment: updatedAppointment,
           cancellationEvent,
+          refundTriggered,
         },
       });
     } catch (txError) {
-      if (useTransaction && session) {
+      if (useTransaction && session && typeof session.inTransaction === 'function' && session.inTransaction()) {
         await session.abortTransaction();
+      } else if (useTransaction && session && typeof session.inTransaction !== 'function') {
+        try {
+          await session.abortTransaction();
+        } catch {
+          // Ignore if already committed
+        }
       }
       throw txError;
     } finally {
@@ -1030,6 +1051,17 @@ const getAppointmentById = async (req, res, next) => {
       });
     }
 
+    const ownerId = String(appointment.bookedByUserId || appointment.patientId);
+    const isOwner = String(req.user?.userId) === ownerId;
+    const isDoc = String(req.user?.userId) === String(appointment.doctorId);
+    if (req.user?.role !== 'admin' && !isOwner && !isDoc) {
+      return res.status(403).json({
+        success: false,
+        code: 403,
+        message: 'Forbidden: You are not authorized to view this appointment.',
+      });
+    }
+
     res.status(200).json({
       success: true,
       data: appointment,
@@ -1061,6 +1093,17 @@ const getCancellationEvent = async (req, res, next) => {
       });
     }
 
+    const ownerId = String(appointment.bookedByUserId || appointment.patientId);
+    const isOwner = String(req.user?.userId) === ownerId;
+    const isDoc = String(req.user?.userId) === String(appointment.doctorId);
+    if (req.user?.role !== 'admin' && !isOwner && !isDoc) {
+      return res.status(403).json({
+        success: false,
+        code: 403,
+        message: 'Forbidden: You are not authorized to view this cancellation event.',
+      });
+    }
+
     if (appointment.status !== 'cancelled' || !appointment.cancellationEvent) {
       return res.status(404).json({
         success: false,
@@ -1081,10 +1124,18 @@ const getCancellationEvent = async (req, res, next) => {
 const listCancellationEvents = async (req, res, next) => {
   try {
     const limit = Math.min(100, Math.max(1, parseInt(req.query.limit, 10) || 20));
-    const cancelledAppointments = await Appointment.find({
+    const filter = {
       status: 'cancelled',
       cancellationEvent: { $ne: null },
-    })
+    };
+    if (req.user?.role !== 'admin') {
+      filter.$or = [
+        { bookedByUserId: String(req.user.userId) },
+        { patientId: String(req.user.userId) },
+        { doctorId: String(req.user.userId) },
+      ];
+    }
+    const cancelledAppointments = await Appointment.find(filter)
       .sort({ cancelledAt: -1 })
       .limit(limit)
       .lean();
@@ -1581,6 +1632,197 @@ const getShareEligibilityInternal = async (req, res, next) => {
   }
 };
 
+/**
+ * POST /api/appointments/:id/reschedule
+ * PATCH /api/appointments/:id/reschedule
+ * Transactionally moves a scheduled appointment to a new available future slot.
+ */
+const rescheduleAppointment = async (req, res, next) => {
+  try {
+    const { id } = req.params;
+    const { newDate } = req.body || {};
+
+    if (!id || !mongoose.Types.ObjectId.isValid(id)) {
+      return res.status(400).json({
+        success: false,
+        code: 400,
+        message: 'Invalid appointment ID format.',
+      });
+    }
+
+    if (!newDate) {
+      return res.status(400).json({
+        success: false,
+        code: 400,
+        message: 'newDate is required.',
+      });
+    }
+
+    const parsedNewDate = new Date(newDate);
+    if (Number.isNaN(parsedNewDate.getTime())) {
+      return res.status(400).json({
+        success: false,
+        code: 400,
+        message: 'newDate must be a valid ISO date/time.',
+      });
+    }
+
+    const now = new Date();
+    if (parsedNewDate.getTime() <= now.getTime()) {
+      return res.status(400).json({
+        success: false,
+        code: 400,
+        message: 'Cannot reschedule to a slot in the past.',
+      });
+    }
+
+    const appointment = await Appointment.findById(id);
+    if (!appointment) {
+      return res.status(404).json({
+        success: false,
+        code: 404,
+        message: 'Appointment not found.',
+      });
+    }
+
+    if (appointment.status !== 'scheduled') {
+      return res.status(409).json({
+        success: false,
+        code: 409,
+        message: `Cannot reschedule an appointment in "${appointment.status}" status.`,
+      });
+    }
+
+    const bookerId = String(appointment.bookedByUserId || appointment.patientId);
+    const isPatient = String(req.user?.userId) === bookerId;
+    const isDoctor = String(req.user?.userId) === String(appointment.doctorId);
+    const isAdmin = req.user?.role === 'admin';
+
+    if (!isPatient && !isDoctor && !isAdmin) {
+      return res.status(403).json({
+        success: false,
+        code: 403,
+        message: 'Forbidden: You are not authorized to reschedule this appointment.',
+      });
+    }
+
+    if (new Date(appointment.date).getTime() === parsedNewDate.getTime()) {
+      return res.status(400).json({
+        success: false,
+        code: 400,
+        message: 'New slot must be different from the current appointment slot.',
+      });
+    }
+
+    let session = null;
+    let useTransaction = false;
+    try {
+      session = await mongoose.startSession();
+      session.startTransaction();
+      useTransaction = true;
+    } catch {
+      session = null;
+      useTransaction = false;
+    }
+
+    try {
+      const txOpts = session ? { session } : {};
+      const oldDate = appointment.date;
+
+      const conflictAppt = await Appointment.findOne(
+        {
+          _id: { $ne: appointment._id },
+          doctorId: appointment.doctorId,
+          date: parsedNewDate,
+          status: { $ne: 'cancelled' },
+        },
+        null,
+        txOpts
+      );
+      if (conflictAppt) {
+        if (useTransaction && session && session.inTransaction()) {
+          await session.abortTransaction();
+        }
+        return res.status(409).json({
+          success: false,
+          code: 409,
+          message: 'Selected slot is already booked.',
+        });
+      }
+
+      const conflictHold = await SlotHold.findOne(
+        {
+          doctorId: appointment.doctorId,
+          date: parsedNewDate,
+          status: 'held',
+          expiresAt: { $gt: now },
+          patientId: { $ne: bookerId },
+        },
+        null,
+        txOpts
+      );
+      if (conflictHold) {
+        if (useTransaction && session && session.inTransaction()) {
+          await session.abortTransaction();
+        }
+        return res.status(409).json({
+          success: false,
+          code: 409,
+          message: 'Selected slot is currently held by another patient.',
+        });
+      }
+
+      const updated = await Appointment.findOneAndUpdate(
+        { _id: appointment._id, status: 'scheduled' },
+        { $set: { date: parsedNewDate } },
+        session ? { session, new: true } : { new: true }
+      );
+
+      if (!updated) {
+        if (useTransaction && session && session.inTransaction()) {
+          await session.abortTransaction();
+        }
+        return res.status(409).json({
+          success: false,
+          code: 409,
+          message: 'Appointment was modified concurrently.',
+        });
+      }
+
+      await SlotHold.updateMany(
+        {
+          doctorId: appointment.doctorId,
+          date: oldDate,
+          status: { $in: ['confirmed', 'held'] },
+        },
+        { $set: { status: 'released', expiresAt: new Date(0) } },
+        txOpts
+      );
+
+      if (useTransaction && session) {
+        await session.commitTransaction();
+      }
+
+      return res.status(200).json({
+        success: true,
+        message: 'Appointment rescheduled successfully.',
+        data: updated,
+      });
+    } catch (txError) {
+      if (useTransaction && session && typeof session.inTransaction === 'function' && session.inTransaction()) {
+        await session.abortTransaction();
+      }
+      throw txError;
+    } finally {
+      if (session) {
+        session.endSession();
+      }
+    }
+  } catch (error) {
+    return next(error);
+  }
+};
+
 module.exports = {
   createAppointment,
   getHoldInternal,
@@ -1596,6 +1838,7 @@ module.exports = {
   getAppointmentsByDoctor,
   getAppointmentsByPatient,
   cancelAppointment,
+  rescheduleAppointment,
   getAppointmentById,
   getCancellationEvent,
   listCancellationEvents,
