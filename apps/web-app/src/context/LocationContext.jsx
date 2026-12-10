@@ -1,6 +1,6 @@
 import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { useAuth } from './AuthContext';
-import { reverseGeocodeApi, savePreferredLocationToAuth } from '../utils/locationsApi';
+import { detectIpLocationApi, reverseGeocodeApi, savePreferredLocationToAuth } from '../utils/locationsApi';
 
 const STORAGE_KEY = 'medilink_location_pref_v1';
 const GPS_SESSION_KEY = 'medilink_gps_session_v1';
@@ -156,21 +156,86 @@ export function LocationProvider({ children }) {
     persistCityState(EMPTY_LOCATION);
   }, [persistCityState]);
 
-  const detectLocation = useCallback(() => {
+  const applyDetectedCoordinates = useCallback(
+    (lat, lng, resolved, reqId) => {
+      if (reqId !== requestCounterRef.current) return false;
+      const next = {
+        mode: 'GPS',
+        city: resolved.city || 'Current Location',
+        state: resolved.state || null,
+        cityId: resolved.cityId || null,
+        stateCode: resolved.stateCode || null,
+        latitude: lat,
+        longitude: lng,
+        permissionStatus: 'granted',
+        updatedAt: new Date().toISOString(),
+      };
+
+      try {
+        window.sessionStorage?.setItem(GPS_SESSION_KEY, JSON.stringify(next));
+      } catch {
+        // Ignore sessionStorage error
+      }
+
+      setLocation(next);
+      persistCityState(next);
+      setDetecting(false);
+      setIsModalOpen(false);
+      return true;
+    },
+    [persistCityState]
+  );
+
+  const tryIpLocationFallback = useCallback(
+    async (reqId) => {
+      try {
+        const ipGeo = await detectIpLocationApi({
+          signal:
+            typeof AbortSignal !== 'undefined' && typeof AbortSignal.timeout === 'function'
+              ? AbortSignal.timeout(5000)
+              : undefined,
+        });
+        if (reqId !== requestCounterRef.current) return false;
+        if (typeof ipGeo?.latitude === 'number' && typeof ipGeo?.longitude === 'number') {
+          return applyDetectedCoordinates(
+            ipGeo.latitude,
+            ipGeo.longitude,
+            {
+              cityId: ipGeo.cityId || null,
+              city: ipGeo.city || ipGeo.displayName || 'Current Location',
+              stateCode: ipGeo.stateCode || null,
+              state: ipGeo.state || null,
+            },
+            reqId
+          );
+        }
+      } catch {
+        // Ignore IP fallback error and surface manual selection message
+      }
+      return false;
+    },
+    [applyDetectedCoordinates]
+  );
+
+  const detectLocation = useCallback(async () => {
     setDetectError('');
-    if (typeof window === 'undefined' || !navigator?.geolocation) {
-      setLocation((prev) => ({ ...prev, permissionStatus: 'unsupported' }));
-      setDetectError("We couldn't detect your location. Please select your city manually.");
-      return Promise.resolve(false);
-    }
-
-    if (window.isSecureContext === false && window.location?.hostname !== 'localhost') {
-      setLocation((prev) => ({ ...prev, permissionStatus: 'unsupported' }));
-      setDetectError("We couldn't detect your location. Please select your city manually.");
-      return Promise.resolve(false);
-    }
-
     const reqId = ++requestCounterRef.current;
+
+    const canUseBrowserGeo =
+      typeof window !== 'undefined' &&
+      Boolean(navigator?.geolocation) &&
+      !(window.isSecureContext === false && window.location?.hostname !== 'localhost');
+
+    if (!canUseBrowserGeo) {
+      setDetecting(true);
+      const ok = await tryIpLocationFallback(reqId);
+      if (ok) return true;
+      setLocation((prev) => ({ ...prev, permissionStatus: 'unsupported' }));
+      setDetectError("We couldn't detect your location. Please select your city manually.");
+      setDetecting(false);
+      return false;
+    }
+
     setDetecting(true);
 
     return new Promise((resolve) => {
@@ -206,52 +271,42 @@ export function LocationProvider({ children }) {
             // Reverse geocoding failure still allows GPS discovery with "Current Location"
           }
 
-          const next = {
-            mode: 'GPS',
-            city: resolved.city,
-            state: resolved.state,
-            cityId: resolved.cityId,
-            stateCode: resolved.stateCode,
-            latitude: lat,
-            longitude: lng,
-            permissionStatus: 'granted',
-            updatedAt: new Date().toISOString(),
-          };
-
-          try {
-            window.sessionStorage?.setItem(GPS_SESSION_KEY, JSON.stringify(next));
-          } catch {
-            // Ignore sessionStorage error
-          }
-
-          setLocation(next);
-          persistCityState(next);
-          setDetecting(false);
-          setIsModalOpen(false);
-          resolve(true);
+          resolve(applyDetectedCoordinates(lat, lng, resolved, reqId));
         },
-        (err) => {
+        async (err) => {
           if (reqId !== requestCounterRef.current) {
             resolve(false);
             return;
           }
+
+          // Fall back to IP-based location when browser/OS geolocation is blocked or unavailable
+          const fallbackOk = await tryIpLocationFallback(reqId);
+          if (fallbackOk) {
+            resolve(true);
+            return;
+          }
+
           let perm = 'unavailable';
           if (err?.code === 1) perm = 'denied';
           else if (err?.code === 3) perm = 'timeout';
 
           setLocation((prev) => ({ ...prev, permissionStatus: perm }));
-          setDetectError("We couldn't detect your location. Please select your city manually.");
+          setDetectError(
+            err?.code === 1
+              ? 'Location permission is blocked in your browser or OS settings. Please enable it or select your city manually.'
+              : "We couldn't detect your location. Please select your city manually."
+          );
           setDetecting(false);
           resolve(false);
         },
         {
           enableHighAccuracy: false,
-          timeout: 10000,
+          timeout: 8000,
           maximumAge: 300000,
         }
       );
     });
-  }, [persistCityState]);
+  }, [applyDetectedCoordinates, tryIpLocationFallback]);
 
   const refreshLocation = useCallback(() => {
     if (location.mode === 'GPS') {

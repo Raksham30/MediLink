@@ -35,8 +35,46 @@ const getEmailVerificationConfig = () => {
   };
 };
 
+const getLoginOtpConfig = () => {
+  const expiryMinutes = Number(process.env.LOGIN_OTP_EXPIRY_MINUTES || 5);
+  const maxAttempts = Number(process.env.LOGIN_OTP_MAX_ATTEMPTS || 5);
+  const resendCooldownSeconds = Number(process.env.LOGIN_OTP_RESEND_COOLDOWN_SECONDS || 45);
+
+  return {
+    expiryMinutes: Number.isFinite(expiryMinutes) && expiryMinutes > 0 ? expiryMinutes : 5,
+    maxAttempts: Number.isFinite(maxAttempts) && maxAttempts > 0 ? maxAttempts : 5,
+    resendCooldownSeconds:
+      Number.isFinite(resendCooldownSeconds) && resendCooldownSeconds >= 30 && resendCooldownSeconds <= 60
+        ? resendCooldownSeconds
+        : 45,
+  };
+};
+
+const getSmtpConfig = () => {
+  const host = (process.env.SMTP_HOST || '').trim();
+  const service = (process.env.SMTP_SERVICE || '').trim();
+  const port = Number(process.env.SMTP_PORT || 587);
+  const secureEnv = (process.env.SMTP_SECURE || '').trim().toLowerCase();
+  const secure = secureEnv ? secureEnv === 'true' : port === 465;
+  const user = (process.env.SMTP_USER || '').trim();
+  const pass = (process.env.SMTP_PASS || '').trim();
+  const from = (process.env.SMTP_FROM || '').trim() || (user ? `MediLink <${user}>` : '');
+
+  return {
+    host,
+    service,
+    port: Number.isFinite(port) && port > 0 ? port : 587,
+    secure,
+    user,
+    pass,
+    from,
+  };
+};
+
 module.exports = {
   validateRuntimeConfig,
   getOtpConfig,
   getEmailVerificationConfig,
+  getLoginOtpConfig,
+  getSmtpConfig,
 };

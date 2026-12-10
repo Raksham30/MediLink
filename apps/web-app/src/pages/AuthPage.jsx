@@ -1,16 +1,17 @@
-import React, { useState } from 'react';
-import { useNavigate, Navigate } from 'react-router-dom';
+import React, { useEffect, useState } from 'react';
+import { useNavigate, Navigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { Activity, Lock, Mail, User, CheckCircle, AlertCircle, Eye, EyeOff } from 'lucide-react';
 
 export default function AuthPage() {
   const { user, login, signupPatient } = useAuth();
   const navigate = useNavigate();
+  const location = useLocation();
 
   const [activeTab, setActiveTab] = useState('login'); // 'login' | 'signup'
 
   // Login form state
-  const [loginEmail, setLoginEmail] = useState('');
+  const [loginEmail, setLoginEmail] = useState(() => location.state?.email || '');
   const [loginPassword, setLoginPassword] = useState('');
   const [showLoginPassword, setShowLoginPassword] = useState(false);
 
@@ -22,7 +23,17 @@ export default function AuthPage() {
 
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
-  const [message, setMessage] = useState(null);
+  const [message, setMessage] = useState(() => location.state?.registrationSuccessMessage || null);
+
+  useEffect(() => {
+    if (location.state?.registrationSuccessMessage) {
+      setActiveTab('login');
+      setMessage(location.state.registrationSuccessMessage);
+      if (location.state?.email) {
+        setLoginEmail(location.state.email);
+      }
+    }
+  }, [location.state]);
 
   // If already authenticated, redirect to their role dashboard
   if (user) {
@@ -38,7 +49,12 @@ export default function AuthPage() {
     setMessage(null);
 
     try {
-      const { user: loggedInUser } = await login(loginEmail, loginPassword);
+      const result = await login(loginEmail, loginPassword);
+      if (result.otpRequired) {
+        navigate('/verify-otp', { state: result });
+        return;
+      }
+      const loggedInUser = result.user;
       if (loggedInUser.role === 'admin') {
         navigate('/admin', { replace: true });
       } else if (loggedInUser.role === 'doctor') {
@@ -60,7 +76,11 @@ export default function AuthPage() {
     setMessage(null);
 
     try {
-      await signupPatient(signupName, signupEmail, signupPassword);
+      const result = await signupPatient(signupName, signupEmail, signupPassword);
+      if (result?.otpRequired) {
+        navigate('/verify-otp', { state: result });
+        return;
+      }
       setMessage('Registration successful! Please log in with your credentials.');
       setActiveTab('login');
       setLoginEmail(signupEmail);

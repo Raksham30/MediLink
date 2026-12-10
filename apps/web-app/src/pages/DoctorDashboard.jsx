@@ -35,9 +35,11 @@ export default function DoctorDashboard() {
   const [hospitalError, setHospitalError] = useState(null);
   const [appointmentsError, setAppointmentsError] = useState(null);
 
-  // Cancellation state
+  // Cancellation & completion state
   const [cancellingAppointment, setCancellingAppointment] = useState(null);
   const [cancellationSuccess, setCancellationSuccess] = useState(null);
+  const [completingAppointmentId, setCompletingAppointmentId] = useState(null);
+  const [actionError, setActionError] = useState(null);
 
   const fetchHospital = async () => {
     try {
@@ -85,8 +87,33 @@ export default function DoctorDashboard() {
   }, [user?.id]);
 
   const handleCancellationSuccess = (_cancelledAppt) => {
+    setActionError(null);
     setCancellationSuccess('Appointment successfully cancelled. The time slot has been released for patient rebooking.');
     fetchAppointments();
+  };
+
+  const handleCompleteAppointment = async (appt) => {
+    if (!appt?._id) return;
+    try {
+      setCompletingAppointmentId(appt._id);
+      setActionError(null);
+      setCancellationSuccess(null);
+      const res = await authFetch(
+        `${APPOINTMENT_API_URL}/api/appointments/${appt._id}/complete`,
+        { method: 'POST' },
+        { accessToken, refreshAccessToken }
+      );
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data.message || 'Failed to mark appointment as completed');
+      }
+      setCancellationSuccess('Appointment marked as completed.');
+      await fetchAppointments();
+    } catch (err) {
+      setActionError(err.message || 'Failed to mark appointment as completed');
+    } finally {
+      setCompletingAppointmentId(null);
+    }
   };
 
   // Derived filtered appointments
@@ -323,6 +350,39 @@ export default function DoctorDashboard() {
             </button>
           </div>
 
+          {actionError && (
+            <div
+              className="alert alert-error"
+              style={{
+                marginBottom: '1rem',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+              }}
+            >
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                <AlertCircle size={18} style={{ flexShrink: 0 }} />
+                <span>{actionError}</span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setActionError(null)}
+                style={{
+                  background: 'none',
+                  border: 'none',
+                  cursor: 'pointer',
+                  color: 'inherit',
+                  display: 'flex',
+                  alignItems: 'center',
+                  padding: '0.25rem',
+                }}
+                aria-label="Dismiss error"
+              >
+                <X size={16} />
+              </button>
+            </div>
+          )}
+
           {cancellationSuccess && (
             <div
               className="alert alert-success"
@@ -411,7 +471,7 @@ export default function DoctorDashboard() {
                         </div>
                         {appt.patientType === 'DEPENDENT' && (
                           <div style={{ fontSize: '0.75rem', color: 'var(--primary-800)', marginTop: '0.15rem', fontWeight: 600 }}>
-                            Booked by: {(appt.bookedByUserId || appt.patientId || '').slice(-6)} / Relationship:{' '}
+                            Booked by: {String(appt.bookedByUserId?._id || appt.bookedByUserId || appt.patientId?._id || appt.patientId || '').slice(-6)} / Relationship:{' '}
                             {appt.patientSnapshot?.relationship || 'Family'}
                           </div>
                         )}

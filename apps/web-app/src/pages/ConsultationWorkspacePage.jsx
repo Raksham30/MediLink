@@ -33,7 +33,7 @@ import {
 
 export default function ConsultationWorkspacePage() {
   const { appointmentId } = useParams();
-  const { accessToken, refreshAccessToken } = useAuth();
+  const { accessToken, refreshAccessToken, loading: authLoading } = useAuth();
 
   const [consultation, setConsultation] = useState(null);
   const [appointment, setAppointment] = useState(null);
@@ -69,7 +69,17 @@ export default function ConsultationWorkspacePage() {
   const [previewReport, setPreviewReport] = useState(null);
 
   const loadWorkspace = useCallback(async () => {
-    if (!appointmentId || !accessToken) return;
+    if (!appointmentId) {
+      setError('Invalid appointment link.');
+      setLoading(false);
+      return;
+    }
+    if (authLoading) return;
+    if (!accessToken) {
+      setError('Your session is not active. Please sign in again.');
+      setLoading(false);
+      return;
+    }
     setLoading(true);
     setError(null);
     try {
@@ -93,17 +103,21 @@ export default function ConsultationWorkspacePage() {
       );
       setFollowUpNotes(c.followUp?.notes || '');
 
-      const sharedRes = await getSharedReportsForConsultation(c.id, {
-        accessToken,
-        refreshAccessToken,
-      });
-      setSharedReports(sharedRes?.reports || []);
+      try {
+        const sharedRes = await getSharedReportsForConsultation(c.id, {
+          accessToken,
+          refreshAccessToken,
+        });
+        setSharedReports(sharedRes?.reports || []);
+      } catch {
+        setSharedReports([]);
+      }
     } catch (err) {
       setError(err?.message || 'Unable to load consultation workspace.');
     } finally {
       setLoading(false);
     }
-  }, [appointmentId, accessToken, refreshAccessToken]);
+  }, [appointmentId, accessToken, refreshAccessToken, authLoading]);
 
   useEffect(() => {
     loadWorkspace();
@@ -329,6 +343,20 @@ export default function ConsultationWorkspacePage() {
         {loading ? (
           <div className="card" style={{ textAlign: 'center', padding: '2.5rem', color: 'var(--slate-500)' }}>
             Loading consultation workspace...
+          </div>
+        ) : !consultation ? (
+          <div className="card" style={{ padding: '1.75rem' }}>
+            <div className="alert alert-error" style={{ marginBottom: '1rem' }} role="alert">
+              {error || 'Unable to load consultation workspace.'}
+            </div>
+            <button
+              type="button"
+              className="btn btn-primary btn-sm"
+              onClick={loadWorkspace}
+            >
+              <RefreshCw size={14} />
+              <span>Retry</span>
+            </button>
           </div>
         ) : (
           <>

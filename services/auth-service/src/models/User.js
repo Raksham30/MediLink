@@ -161,7 +161,7 @@ userSchema.index(
 
 // ── Pre-save hook: hash password when modified ─────────────
 userSchema.pre('save', async function (next) {
-  if (!this.isModified('password')) return next();
+  if (!this.isModified('password') || this.$locals?.passwordAlreadyHashed) return next();
 
   try {
     const salt = await bcrypt.genSalt(SALT_ROUNDS);

@@ -6,6 +6,7 @@ import { ReviewPromptProvider } from './context/ReviewPromptContext';
 import ProtectedRoute from './components/ProtectedRoute';
 
 import AuthPage from './pages/AuthPage';
+import OtpVerificationPage from './pages/OtpVerificationPage';
 import PublicDoctorProfile from './pages/PublicDoctorProfile';
 import AdminDashboard from './pages/AdminDashboard';
 import HospitalDetail from './pages/HospitalDetail';
@@ -50,6 +51,7 @@ export default function App() {
             <Routes>
             {/* Public Auth & Doctor Profile Routes */}
             <Route path="/login" element={<AuthPage />} />
+            <Route path="/verify-otp" element={<OtpVerificationPage />} />
             <Route path="/doctors/:doctorId" element={<PublicDoctorProfile />} />
 
           {/* Admin Protected Routes */}
