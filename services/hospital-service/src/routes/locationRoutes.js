@@ -4,6 +4,7 @@ const {
   getCities,
   searchLocationRef,
   reverseGeocode,
+  ipLocate,
 } = require('../controllers/locationController');
 const { publicReviewLimiter } = require('../middleware/rateLimiter');
 
@@ -15,5 +16,6 @@ router.get('/states', getStates);
 router.get('/cities', getCities);
 router.get('/search', searchLocationRef);
 router.get('/reverse-geocode', reverseGeocode);
+router.get('/ip-locate', ipLocate);
 
 module.exports = router;

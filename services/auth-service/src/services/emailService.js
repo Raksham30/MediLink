@@ -1,0 +1,344 @@
+const dns = require('dns').promises;
+const nodemailer = require('nodemailer');
+const { getSmtpConfig } = require('../utils/runtimeConfig');
+const { AppError } = require('../middleware/errorHandler');
+
+const hasValidEmailMx = async (email) => {
+  const str = String(email || '').trim();
+  const atIndex = str.lastIndexOf('@');
+  if (atIndex < 1) return false;
+  const domain = str.slice(atIndex + 1).toLowerCase();
+  if (!domain || !domain.includes('.')) return false;
+
+  try {
+    const records = await dns.resolveMx(domain);
+    return Array.isArray(records) && records.length > 0;
+  } catch (err) {
+    // ENOTFOUND / ENODATA / EAI_AGAIN -> invalid or non-receiving domain
+    if (['ENOTFOUND', 'ENODATA', 'ESERVFAIL', 'EREFUSED'].includes(err.code)) {
+      return false;
+    }
+    // On transient DNS timeout, don't block valid registrations
+    return true;
+  }
+};
+
+const escapeHtml = (value) =>
+  String(value || '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+
+const isSmtpConfigured = (cfg = getSmtpConfig()) =>
+  Boolean((cfg.host || cfg.service) && cfg.user && cfg.pass);
+
+let cachedTransporter = null;
+let cachedKey = '';
+
+const getTransporter = (cfg = getSmtpConfig()) => {
+  if (!isSmtpConfigured(cfg)) {
+    throw new AppError(
+      'Email delivery service is not configured. Please set SMTP_HOST (or SMTP_SERVICE), SMTP_USER, and SMTP_PASS in environment variables.',
+      503
+    );
+  }
+
+  const key = JSON.stringify([cfg.service, cfg.host, cfg.port, cfg.secure, cfg.user, cfg.pass]);
+  if (cachedTransporter && cachedKey === key) {
+    return cachedTransporter;
+  }
+
+  const transportOptions = cfg.service
+    ? {
+        service: cfg.service,
+        auth: { user: cfg.user, pass: cfg.pass },
+      }
+    : {
+        host: cfg.host,
+        port: cfg.port,
+        secure: cfg.secure,
+        auth: { user: cfg.user, pass: cfg.pass },
+      };
+
+  cachedTransporter = nodemailer.createTransport(transportOptions);
+  cachedKey = key;
+  return cachedTransporter;
+};
+
+const buildLoginOtpEmailHtml = ({ otp, name, expiryMinutes = 5 }) => {
+  const safeName = escapeHtml(name);
+  const safeOtp = escapeHtml(otp);
+  const year = new Date().getFullYear();
+
+  return `<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>MediLink Verification Code</title>
+</head>
+<body style="margin:0;padding:0;background-color:#f8fafc;font-family:'Plus Jakarta Sans',-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#1e293b;">
+  <table role="presentation" cellpadding="0" cellspacing="0" width="100%" style="background-color:#f8fafc;padding:32px 16px;">
+    <tr>
+      <td align="center">
+        <table role="presentation" cellpadding="0" cellspacing="0" width="100%" style="max-width:560px;background-color:#ffffff;border:1px solid #e2e8f0;border-radius:16px;overflow:hidden;box-shadow:0 10px 25px rgba(15,23,42,0.06);">
+          <!-- Header -->
+          <tr>
+            <td style="background:linear-gradient(135deg,#059669 0%,#047857 100%);padding:28px 32px;text-align:center;">
+              <table role="presentation" cellpadding="0" cellspacing="0" style="margin:0 auto;">
+                <tr>
+                  <td style="width:36px;height:36px;background-color:rgba(255,255,255,0.18);border-radius:10px;text-align:center;vertical-align:middle;color:#ffffff;font-size:20px;font-weight:800;">
+                    +
+                  </td>
+                  <td style="padding-left:10px;color:#ffffff;font-size:24px;font-weight:800;letter-spacing:-0.02em;">
+                    MediLink
+                  </td>
+                </tr>
+              </table>
+              <p style="margin:8px 0 0;color:#d1fae5;font-size:13px;font-weight:500;">
+                Healthcare &amp; Hospital Management Platform
+              </p>
+            </td>
+          </tr>
+
+          <!-- Body -->
+          <tr>
+            <td style="padding:32px 32px 24px;">
+              <h1 style="margin:0 0 12px;font-size:22px;font-weight:700;color:#0f172a;">
+                Hello!
+              </h1>
+              ${
+                safeName
+                  ? `<p style="margin:0 0 12px;font-size:15px;line-height:1.6;color:#475569;">
+                      Hi ${safeName}, we received a sign-in request for your MediLink account.
+                    </p>`
+                  : ''
+              }
+              <p style="margin:0 0 20px;font-size:15px;line-height:1.6;color:#475569;">
+                Your verification code is:
+              </p>
+
+              <!-- OTP Box -->
+              <table role="presentation" cellpadding="0" cellspacing="0" width="100%" style="margin:0 0 24px;">
+                <tr>
+                  <td align="center" style="background-color:#ecfdf5;border:1.5px dashed #10b981;border-radius:12px;padding:20px 16px;">
+                    <span style="display:inline-block;font-family:'SFMono-Regular',Consolas,'Liberation Mono',Menlo,monospace;font-size:34px;font-weight:800;letter-spacing:10px;color:#065f46;line-height:1.2;">
+                      ${safeOtp}
+                    </span>
+                  </td>
+                </tr>
+              </table>
+
+              <!-- Security Notice -->
+              <table role="presentation" cellpadding="0" cellspacing="0" width="100%" style="margin:0 0 12px;">
+                <tr>
+                  <td style="background-color:#fffbeb;border:1px solid #fde68a;border-radius:10px;padding:14px 16px;">
+                    <p style="margin:0;font-size:13px;line-height:1.5;color:#92400e;font-weight:600;">
+                      This code will expire in ${expiryMinutes} minutes. Do not share it with anyone.
+                    </p>
+                  </td>
+                </tr>
+              </table>
+
+              <p style="margin:16px 0 0;font-size:13px;line-height:1.5;color:#64748b;">
+                If you did not try to sign in to MediLink, you can safely ignore this email and consider updating your password.
+              </p>
+            </td>
+          </tr>
+
+          <!-- Footer -->
+          <tr>
+            <td style="background-color:#f8fafc;border-top:1px solid #e2e8f0;padding:20px 32px;text-align:center;">
+              <p style="margin:0 0 4px;font-size:12px;font-weight:600;color:#475569;">
+                MediLink Security Team
+              </p>
+              <p style="margin:0;font-size:12px;color:#94a3b8;">
+                This is an automated security message. Please do not reply to this email.
+              </p>
+              <p style="margin:8px 0 0;font-size:11px;color:#94a3b8;">
+                &copy; ${year} MediLink. All rights reserved.
+              </p>
+            </td>
+          </tr>
+        </table>
+      </td>
+    </tr>
+  </table>
+</body>
+</html>`;
+};
+
+const buildWelcomeEmailHtml = ({ name }) => {
+  const safeName = escapeHtml(name);
+  const year = new Date().getFullYear();
+
+  return `<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Welcome to MediLink</title>
+</head>
+<body style="margin:0;padding:0;background-color:#f8fafc;font-family:'Plus Jakarta Sans',-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#1e293b;">
+  <table role="presentation" cellpadding="0" cellspacing="0" width="100%" style="background-color:#f8fafc;padding:32px 16px;">
+    <tr>
+      <td align="center">
+        <table role="presentation" cellpadding="0" cellspacing="0" width="100%" style="max-width:560px;background-color:#ffffff;border:1px solid #e2e8f0;border-radius:16px;overflow:hidden;box-shadow:0 10px 25px rgba(15,23,42,0.06);">
+          <tr>
+            <td style="background:linear-gradient(135deg,#059669 0%,#047857 100%);padding:28px 32px;text-align:center;">
+              <table role="presentation" cellpadding="0" cellspacing="0" style="margin:0 auto;">
+                <tr>
+                  <td style="width:36px;height:36px;background-color:rgba(255,255,255,0.18);border-radius:10px;text-align:center;vertical-align:middle;color:#ffffff;font-size:20px;font-weight:800;">
+                    +
+                  </td>
+                  <td style="padding-left:10px;color:#ffffff;font-size:24px;font-weight:800;letter-spacing:-0.02em;">
+                    MediLink
+                  </td>
+                </tr>
+              </table>
+              <p style="margin:8px 0 0;color:#d1fae5;font-size:13px;font-weight:500;">
+                Healthcare &amp; Hospital Management Platform
+              </p>
+            </td>
+          </tr>
+          <tr>
+            <td style="padding:32px 32px 24px;">
+              <h1 style="margin:0 0 12px;font-size:22px;font-weight:800;color:#0f172a;">
+                Welcome Aboard${safeName ? `, ${safeName}` : ''}!
+              </h1>
+              <p style="margin:0 0 16px;font-size:15px;line-height:1.6;color:#475569;">
+                We&apos;re glad to have you here. Your MediLink account has been successfully created, and you&apos;re all set to explore everything we have to offer.
+              </p>
+              <p style="margin:0 0 16px;font-size:15px;line-height:1.6;color:#475569;">
+                For your security, each time you sign in we&apos;ll send a 6-digit verification code to this email address.
+              </p>
+              <p style="margin:0;font-size:15px;font-weight:700;color:#047857;">
+                Enjoy your experience!
+              </p>
+            </td>
+          </tr>
+          <tr>
+            <td style="background-color:#f8fafc;border-top:1px solid #e2e8f0;padding:20px 32px;text-align:center;">
+              <p style="margin:0 0 4px;font-size:12px;font-weight:600;color:#475569;">
+                MediLink Team
+              </p>
+              <p style="margin:0;font-size:12px;color:#94a3b8;">
+                This is an automated message. Please do not reply to this email.
+              </p>
+              <p style="margin:8px 0 0;font-size:11px;color:#94a3b8;">
+                &copy; ${year} MediLink. All rights reserved.
+              </p>
+            </td>
+          </tr>
+        </table>
+      </td>
+    </tr>
+  </table>
+</body>
+</html>`;
+};
+
+const sendWelcomeEmail = async ({ to, name, transporterOverride = null }) => {
+  const cfg = getSmtpConfig();
+  const transporter = transporterOverride || getTransporter(cfg);
+  const fromAddress = cfg.from || cfg.user || 'no-reply@medilink.local';
+
+  const greetingName = name ? `, ${name}` : '';
+  const html = buildWelcomeEmailHtml({ name });
+  const text = [
+    `Welcome Aboard${greetingName}!`,
+    '',
+    "We're glad to have you here. Your MediLink account has been successfully created, and you're all set to explore everything we have to offer.",
+    '',
+    'Enjoy your experience!',
+    '',
+    '— MediLink Team',
+  ].join('\n');
+
+  try {
+    const info = await transporter.sendMail({
+      from: fromAddress,
+      to,
+      subject: 'Welcome to MediLink!',
+      text,
+      html,
+    });
+    return { messageId: info?.messageId || null };
+  } catch (err) {
+    if (err instanceof AppError) throw err;
+    console.error('[emailService] Failed to send welcome email:', err.message);
+    throw new AppError(
+      'Unable to send welcome email at the moment. Please verify email configuration or try again.',
+      503
+    );
+  }
+};
+
+const sendLoginOtpEmail = async ({
+  to,
+  name,
+  otp,
+  expiryMinutes = 5,
+  subject = 'Your MediLink Login Verification Code',
+  introLine = 'we received a sign-in request for your MediLink account.',
+  transporterOverride = null,
+}) => {
+  const cfg = getSmtpConfig();
+  const transporter = transporterOverride || getTransporter(cfg);
+  const fromAddress = cfg.from || cfg.user || 'no-reply@medilink.local';
+
+  const html = buildLoginOtpEmailHtml({ otp, name, expiryMinutes });
+  const text = [
+    'Hello!',
+    '',
+    name ? `Hi ${name}, ${introLine}` : introLine,
+    'Your verification code is:',
+    `${otp}`,
+    '',
+    `This code will expire in ${expiryMinutes} minutes. Do not share it with anyone.`,
+    '',
+    '— MediLink Security Team',
+  ].join('\n');
+
+  try {
+    const info = await transporter.sendMail({
+      from: fromAddress,
+      to,
+      subject,
+      text,
+      html,
+    });
+    return { messageId: info?.messageId || null };
+  } catch (err) {
+    if (err instanceof AppError) throw err;
+    console.error('[emailService] Failed to send OTP email:', err.message);
+    throw new AppError(
+      'Unable to send verification email at the moment. Please verify email configuration or try again.',
+      503
+    );
+  }
+};
+
+const sendRegistrationOtpEmail = async ({ to, name, otp, expiryMinutes = 5, transporterOverride = null }) =>
+  sendLoginOtpEmail({
+    to,
+    name,
+    otp,
+    expiryMinutes,
+    subject: 'Verify Your MediLink Registration',
+    introLine: 'please use this code to verify your email and complete your MediLink registration.',
+    transporterOverride,
+  });
+
+module.exports = {
+  isSmtpConfigured,
+  hasValidEmailMx,
+  getTransporter,
+  buildWelcomeEmailHtml,
+  sendWelcomeEmail,
+  buildLoginOtpEmailHtml,
+  sendLoginOtpEmail,
+  sendRegistrationOtpEmail,
+};

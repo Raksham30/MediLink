@@ -10,7 +10,7 @@ const verificationChallengeSchema = new mongoose.Schema(
     },
     channel: {
       type: String,
-      enum: ['phone', 'email'],
+      enum: ['phone', 'email', 'login_email'],
       required: true,
       index: true,
     },
@@ -43,6 +43,10 @@ const verificationChallengeSchema = new mongoose.Schema(
       required: true,
     },
     consumedAt: {
+      type: Date,
+      default: null,
+    },
+    invalidatedAt: {
       type: Date,
       default: null,
     },

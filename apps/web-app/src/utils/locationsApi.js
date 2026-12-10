@@ -80,6 +80,13 @@ export async function reverseGeocodeApi(lat, lng, { signal } = {}) {
   return payload.data;
 }
 
+export async function detectIpLocationApi({ signal } = {}) {
+  const res = await fetch(`${getHospitalApiUrl()}/api/locations/ip-locate`, { signal });
+  const payload = await res.json();
+  if (!res.ok) throw new Error(payload?.message || 'Automatic location detection failed.');
+  return payload.data;
+}
+
 export async function discoverHospitalsApi(
   { lat, lng, state, city, page = 1, limit = getDiscoveryDefaultLimit(), search = '' } = {},
   { signal } = {}

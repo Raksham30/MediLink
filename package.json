@@ -18,9 +18,11 @@
     "test:appointment": "npm --prefix services/appointment-service test",
     "test:payment": "npm --prefix services/payment-service test",
     "test:consultation": "npm --prefix services/consultation-service test",
-    "test:ai": "npm --prefix services/ai-service test"
+    "test:ai": "npm --prefix services/ai-service test",
+    "test:jest": "jest --testPathPatterns=tests/jest"
   },
   "devDependencies": {
-    "concurrently": "^9.1.2"
+    "concurrently": "^9.1.2",
+    "jest": "^30.5.2"
   }
 }

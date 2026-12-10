@@ -36,9 +36,13 @@ export async function getOrCreateConsultation(
   auth = {},
   { baseUrl = getConsultationApiUrl() } = {}
 ) {
+  const signal =
+    typeof AbortSignal !== 'undefined' && typeof AbortSignal.timeout === 'function'
+      ? AbortSignal.timeout(15000)
+      : undefined;
   const res = await authFetch(
     `${baseUrl}/api/consultations/appointment/${encodeURIComponent(appointmentId)}`,
-    { method: 'GET' },
+    { method: 'GET', ...(signal ? { signal } : {}) },
     auth
   );
   return parseJson(res, 'Failed to load consultation workspace.');

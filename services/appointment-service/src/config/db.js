@@ -8,7 +8,13 @@ const connectDB = async (retries = 5, delay = 2000) => {
   const mongoUri = process.env.MONGO_URI || 'mongodb://localhost:27017/appointment-db';
   for (let attempt = 1; attempt <= retries; attempt++) {
     try {
-      const conn = await mongoose.connect(mongoUri);
+      const conn = await mongoose.connect(mongoUri, {
+        minPoolSize: 2,
+        maxPoolSize: 10,
+        connectTimeoutMS: 10000,
+        serverSelectionTimeoutMS: 10000,
+        socketTimeoutMS: 20000,
+      });
       console.log(`MongoDB connected: ${conn.connection.host} [database: ${conn.connection.name}]`);
       return conn;
     } catch (error) {

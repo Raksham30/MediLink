@@ -11,4 +11,34 @@ const hashToken = (token) => {
   return crypto.createHash('sha256').update(token).digest('hex');
 };
 
-module.exports = { hashToken };
+/**
+ * Hash a 6-digit login OTP with a random per-challenge salt using HMAC-SHA256.
+ * Stored format: `<saltHex>:<digestHex>`.
+ */
+const hashLoginOtp = (otp) => {
+  const salt = crypto.randomBytes(16).toString('hex');
+  const secret = process.env.JWT_SECRET || 'medilink_otp_hmac_key';
+  const digest = crypto
+    .createHmac('sha256', secret)
+    .update(`${salt}:${String(otp).trim()}`)
+    .digest('hex');
+  return `${salt}:${digest}`;
+};
+
+const verifyLoginOtpHash = (otp, storedHash) => {
+  if (!storedHash || typeof storedHash !== 'string' || !storedHash.includes(':')) {
+    return false;
+  }
+  const [salt, expectedDigest] = storedHash.split(':');
+  if (!salt || !expectedDigest) return false;
+  const secret = process.env.JWT_SECRET || 'medilink_otp_hmac_key';
+  const actualDigest = crypto
+    .createHmac('sha256', secret)
+    .update(`${salt}:${String(otp).trim()}`)
+    .digest('hex');
+  const bufA = Buffer.from(actualDigest, 'hex');
+  const bufB = Buffer.from(expectedDigest, 'hex');
+  return bufA.length === bufB.length && crypto.timingSafeEqual(bufA, bufB);
+};
+
+module.exports = { hashToken, hashLoginOtp, verifyLoginOtpHash };
