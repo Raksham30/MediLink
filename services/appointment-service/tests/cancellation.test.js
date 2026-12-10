@@ -24,9 +24,11 @@ dotenv.config({ path: path.resolve(__dirname, '../.env') });
 const app = require('../src/app');
 const Appointment = require('../src/models/Appointment');
 const SlotHold = require('../src/models/SlotHold');
+const hospitalClient = require('../src/services/hospitalClient');
 
 let server;
 let baseUrl;
+const originalResolvePricing = hospitalClient.resolveDoctorPricing;
 
 const JWT_SECRET =
   process.env.JWT_SECRET ||
@@ -51,6 +53,18 @@ const createToken = (userId, role) => {
 };
 
 before(async () => {
+  hospitalClient.resolveDoctorPricing = async ({ hospitalId, categoryId, doctorId }) => ({
+    hospitalId,
+    hospitalName: 'Cancel Test Hospital',
+    categoryName: categoryId || 'Cardiology',
+    doctorId,
+    doctorName: 'Dr. Cancel',
+    specialization: categoryId || 'Cardiology',
+    amount: 0,
+    currency: 'INR',
+    feeSource: 'hospital',
+  });
+
   const mongoUri = process.env.MONGO_URI || 'mongodb://localhost:27017/appointment-db';
   if (mongoose.connection.readyState === 0) {
     await mongoose.connect(mongoUri);
@@ -69,6 +83,7 @@ before(async () => {
 });
 
 after(async () => {
+  hospitalClient.resolveDoctorPricing = originalResolvePricing;
   try {
     await Appointment.deleteMany({
       $or: [
@@ -99,12 +114,17 @@ describe('Appointment Cancellation Module', () => {
   let doctorAppointmentId;
 
   test('Setup: Create confirmed appointments for cancellation testing', async () => {
+    const aliceToken = createToken(PATIENT_ALICE, 'patient');
+    const bobToken = createToken(PATIENT_BOB, 'patient');
+
     // 1. Create appointment for Alice with Doctor 1 at 09:00 AM
     const resAlice = await fetch(`${baseUrl}/api/appointments`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${aliceToken}`,
+      },
       body: JSON.stringify({
-        patientId: PATIENT_ALICE,
         patientName: 'Alice Test',
         issueDescription: 'Routine cardiology checkup',
         doctorId: TEST_DOCTOR_1,
@@ -120,9 +140,11 @@ describe('Appointment Cancellation Module', () => {
     // 2. Create appointment for Bob with Doctor 1 at 10:00 AM
     const resBob = await fetch(`${baseUrl}/api/appointments`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${bobToken}`,
+      },
       body: JSON.stringify({
-        patientId: PATIENT_BOB,
         patientName: 'Bob Test',
         issueDescription: 'Followup consultation',
         doctorId: TEST_DOCTOR_1,
@@ -308,11 +330,14 @@ describe('Appointment Cancellation Module', () => {
     assert.equal(slot9.status, 'available', 'Cancelled slot should now be reported as available');
 
     // Charlie can now book this exact slot
+    const charlieToken = createToken(PATIENT_CHARLIE, 'patient');
     const bookRes = await fetch(`${baseUrl}/api/appointments`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${charlieToken}`,
+      },
       body: JSON.stringify({
-        patientId: PATIENT_CHARLIE,
         patientName: 'Charlie Test',
         issueDescription: 'Ear ache consultation',
         doctorId: TEST_DOCTOR_1,
@@ -357,9 +382,11 @@ describe('Appointment Cancellation Module', () => {
   });
 
   test('9. Notification API Contract (Member 3): retrieval endpoints for cancellation events', async () => {
+    const doctor1Token = createToken(TEST_DOCTOR_1, 'doctor');
     // 1. Single appointment cancellation event retrieval
     const resSingle = await fetch(
-      `${baseUrl}/api/appointments/${aliceAppointmentId}/cancellation-event`
+      `${baseUrl}/api/appointments/${aliceAppointmentId}/cancellation-event`,
+      { headers: { Authorization: `Bearer ${doctor1Token}` } }
     );
     assert.equal(resSingle.status, 200);
     const dataSingle = await resSingle.json();
@@ -369,7 +396,9 @@ describe('Appointment Cancellation Module', () => {
     assert.ok(dataSingle.data.recipients.length >= 2);
 
     // 2. Cancellation events listing for notification queue workers
-    const resList = await fetch(`${baseUrl}/api/appointments/events/cancellations?limit=10`);
+    const resList = await fetch(`${baseUrl}/api/appointments/events/cancellations?limit=10`, {
+      headers: { Authorization: `Bearer ${doctor1Token}` },
+    });
     assert.equal(resList.status, 200);
     const dataList = await resList.json();
     assert.equal(dataList.success, true);

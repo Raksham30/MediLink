@@ -1,6 +1,18 @@
 import React, { useState, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { useNavigate } from 'react-router-dom';
+import { useAuth } from '../context/AuthContext';
+import { authFetch } from '../utils/api';
+import { formatFeeDisplay } from '../utils/currency';
+import { setWorkflowBlocked } from '../utils/reviewBlocking';
+import { DoctorRatingBadge } from './reviews/index.js';
+import {
+  FAMILY_RELATIONSHIPS,
+  createFamilyMember,
+  listFamilyMembers,
+} from '../utils/familyMembersApi.js';
+import { AUTHORIZATION_LABEL } from './FamilyMemberModal.jsx';
+import MedicalReportSelector from './medical/MedicalReportSelector.jsx';
 import {
   Calendar,
   Clock,
@@ -12,6 +24,7 @@ import {
   CreditCard,
   FileText,
   Info,
+  IndianRupee,
 } from 'lucide-react';
 
 const APPOINTMENT_API_URL =
@@ -24,9 +37,11 @@ export default function BookingModal({
   patient,
   doctor,
   hospital,
+  initialDependent = null,
   onConfirmed,
   onExpired,
 }) {
+  const { accessToken, refreshAccessToken } = useAuth();
   const [timeLeft, setTimeLeft] = useState(600);
   const [submitting, setSubmitting] = useState(false);
   const [releasing, setReleasing] = useState(false);
@@ -34,7 +49,26 @@ export default function BookingModal({
   const [paymentNotice, setPaymentNotice] = useState(null);
   const navigate = useNavigate();
 
+  const lockedAmount =
+    hold?.amount !== undefined && hold?.amount !== null
+      ? hold.amount
+      : doctor?.effectiveFee ?? 200;
+
   // Editable patient details state (prefilled with logged-in user's name)
+  const [patientType, setPatientType] = useState(
+    initialDependent ? 'DEPENDENT' : hold?.patientType || 'SELF'
+  );
+  const [familyMembers, setFamilyMembers] = useState([]);
+  const [loadingMembers, setLoadingMembers] = useState(false);
+  const [selectedDependentId, setSelectedDependentId] = useState(
+    initialDependent?.id || hold?.dependentId || ''
+  );
+  const [addingNewMember, setAddingNewMember] = useState(false);
+  const [newMemberName, setNewMemberName] = useState('');
+  const [newMemberRelationship, setNewMemberRelationship] = useState('Mother');
+  const [newMemberPhone, setNewMemberPhone] = useState('');
+  const [newMemberAuthorized, setNewMemberAuthorized] = useState(false);
+
   const [patientName, setPatientName] = useState(
     hold?.patientName || patient?.name || ''
   );
@@ -42,6 +76,43 @@ export default function BookingModal({
     hold?.issueDescription || ''
   );
   const [nameError, setNameError] = useState(null);
+  const [shareReportsEnabled, setShareReportsEnabled] = useState(false);
+  const [selectedReportIds, setSelectedReportIds] = useState([]);
+  const [selectedReportsMeta, setSelectedReportsMeta] = useState([]);
+  const [shareConsent, setShareConsent] = useState(false);
+
+  // Clear report selection and require consent again whenever selected patient changes
+  useEffect(() => {
+    setSelectedReportIds([]);
+    setSelectedReportsMeta([]);
+    setShareConsent(false);
+  }, [patientType, selectedDependentId]);
+
+  // Load saved Friends & Family profiles when modal opens
+  useEffect(() => {
+    if (!isOpen || !accessToken) return;
+    let active = true;
+    setLoadingMembers(true);
+    listFamilyMembers({ status: 'ACTIVE' }, { accessToken, refreshAccessToken })
+      .then((res) => {
+        if (!active) return;
+        const list = res?.familyMembers || [];
+        setFamilyMembers(list);
+        if (initialDependent?.id) {
+          setPatientType('DEPENDENT');
+          setSelectedDependentId(initialDependent.id);
+        }
+      })
+      .catch(() => {
+        // Non-blocking: user can still book for self or add new member
+      })
+      .finally(() => {
+        if (active) setLoadingMembers(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [isOpen, accessToken]);
 
   // Sync initial patient name if patient changes
   useEffect(() => {
@@ -50,15 +121,17 @@ export default function BookingModal({
     }
   }, [patient?.name]);
 
-  // Lock both body and html background scrolling when modal is open
+  // Lock both body and html background scrolling when modal is open, and block review prompts
   useEffect(() => {
     if (!isOpen) return;
+    setWorkflowBlocked('booking_modal', true);
     const prevBodyOverflow = document.body.style.overflow;
     const prevHtmlOverflow = document.documentElement.style.overflow;
     document.body.style.overflow = 'hidden';
     document.documentElement.style.overflow = 'hidden';
 
     return () => {
+      setWorkflowBlocked('booking_modal', false);
       document.body.style.overflow = prevBodyOverflow;
       document.documentElement.style.overflow = prevHtmlOverflow;
     };
@@ -107,13 +180,13 @@ export default function BookingModal({
     try {
       setReleasing(true);
       if (hold.holdId) {
-        await fetch(
+        await authFetch(
           `${APPOINTMENT_API_URL}/api/appointments/slots/hold/${hold.holdId}/release`,
           {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ patientId: patient?.id }),
-          }
+          },
+          { accessToken, refreshAccessToken }
         );
       }
     } catch (err) {
@@ -131,9 +204,38 @@ export default function BookingModal({
     setNameError(null);
     setPaymentNotice(null);
 
-    // 1. Mandatory Patient Name validation (cannot be empty or whitespace only)
-    if (!patientName || !patientName.trim()) {
-      setNameError('Patient name is required and cannot be empty.');
+    // 1. Validate identity selection (SELF vs DEPENDENT)
+    let resolvedDependentId = selectedDependentId;
+    let resolvedPatientName = patientName.trim();
+
+    if (patientType === 'SELF') {
+      if (!resolvedPatientName) {
+        setNameError('Patient name is required and cannot be empty.');
+        return;
+      }
+    } else {
+      if (!addingNewMember && !resolvedDependentId) {
+        setNameError('Please select a family member or add a new one.');
+        return;
+      }
+      if (addingNewMember) {
+        if (!newMemberName.trim()) {
+          setNameError('Family member full name is required.');
+          return;
+        }
+        if (!newMemberPhone.trim()) {
+          setNameError('Family member contact phone number is required.');
+          return;
+        }
+        if (!newMemberAuthorized) {
+          setNameError(`Please confirm: "${AUTHORIZATION_LABEL}".`);
+          return;
+        }
+      }
+    }
+
+    if (shareReportsEnabled && selectedReportIds.length > 0 && !shareConsent) {
+      setError('Please confirm consent to share your selected medical reports.');
       return;
     }
 
@@ -148,21 +250,55 @@ export default function BookingModal({
     setSubmitting(true);
 
     try {
+      if (patientType === 'DEPENDENT' && addingNewMember) {
+        const createdRes = await createFamilyMember(
+          {
+            fullName: newMemberName.trim(),
+            relationship: newMemberRelationship,
+            phoneNumber: newMemberPhone.trim(),
+            authorizationConfirmed: true,
+          },
+          { accessToken, refreshAccessToken }
+        );
+        const createdMember = createdRes?.familyMember;
+        if (!createdMember?.id) {
+          throw new Error('Could not save the new family member profile.');
+        }
+        resolvedDependentId = createdMember.id;
+        resolvedPatientName = createdMember.fullName;
+        setFamilyMembers((prev) => [createdMember, ...prev]);
+        setSelectedDependentId(createdMember.id);
+        setAddingNewMember(false);
+      } else if (patientType === 'DEPENDENT') {
+        const chosen = familyMembers.find((m) => m.id === resolvedDependentId);
+        resolvedPatientName = chosen?.fullName || resolvedPatientName;
+      }
+
       // Validate patient details and hold status against the backend integration point
-      const res = await fetch(
+      const res = await authFetch(
         `${APPOINTMENT_API_URL}/api/appointments/slots/hold/${hold.holdId}/checkout`,
         {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
             patientId: patient?.id,
-            patientName: patientName.trim(),
+            patientType,
+            dependentId: patientType === 'DEPENDENT' ? resolvedDependentId : null,
+            patientName: resolvedPatientName,
             issueDescription: issueDescription.trim(),
+            sharedReportIds:
+              shareReportsEnabled && selectedReportIds.length > 0
+                ? selectedReportIds
+                : [],
+            shareConsent:
+              shareReportsEnabled && selectedReportIds.length > 0
+                ? shareConsent
+                : false,
             doctorId: doctor?.doctorId || hold.doctorId,
             hospitalId: hospital?._id || hold.hospitalId,
             date: hold.date,
           }),
-        }
+        },
+        { accessToken, refreshAccessToken }
       );
 
       const data = await res.json();
@@ -176,6 +312,11 @@ export default function BookingModal({
         hold: {
           ...data.data,
           holdId: data.data.holdId || hold.holdId,
+          amount: data.data.amount ?? lockedAmount,
+          currency: data.data.currency || 'INR',
+          feeSource: data.data.feeSource || hold.feeSource || 'hospital',
+          priceLockedAt: data.data.priceLockedAt || hold.priceLockedAt,
+          categoryId: data.data.categoryId || hold.categoryId || doctor?.specialization,
         },
         doctor: {
           doctorId: doctor?.doctorId || hold.doctorId,
@@ -192,8 +333,17 @@ export default function BookingModal({
           name: patient?.name,
           email: patient?.email,
         },
-        patientName: patientName.trim(),
+        patientType: data.data.patientType || patientType,
+        dependentId: data.data.dependentId || null,
+        patientSnapshot: data.data.patientSnapshot || null,
+        patientName: data.data.patientName || resolvedPatientName,
         issueDescription: issueDescription.trim(),
+        sharedReportIds: data.data.pendingSharedReportIds || [],
+        sharedReportsMeta:
+          shareReportsEnabled && selectedReportIds.length > 0
+            ? selectedReportsMeta
+            : [],
+        shareConsentGiven: Boolean(data.data.shareConsentGivenAt),
         expiresAt: data.data.expiresAt || hold.expiresAt,
         paymentGatewayConfigured: Boolean(data.paymentGatewayConfigured),
       };
@@ -396,6 +546,9 @@ export default function BookingModal({
                 >
                   {doctor?.specialization || 'General Medicine'}
                 </div>
+                <div style={{ marginTop: '0.25rem' }}>
+                  <DoctorRatingBadge ratingSummary={doctor?.ratingSummary} size={13} />
+                </div>
               </div>
             </div>
 
@@ -444,6 +597,21 @@ export default function BookingModal({
                     }}
                   >
                     {hospital.address}
+                  </div>
+                )}
+                {hospital?.isDemo && (
+                  <div
+                    style={{
+                      marginTop: '6px',
+                      padding: '6px 10px',
+                      borderRadius: '8px',
+                      backgroundColor: '#fef3c7',
+                      color: '#b45309',
+                      fontSize: '0.78rem',
+                      fontWeight: 600,
+                    }}
+                  >
+                    This is a demonstration hospital. Appointments are for testing purposes only and do not provide real medical services.
                   </div>
                 )}
               </div>
@@ -501,6 +669,25 @@ export default function BookingModal({
                 </div>
               </div>
             </div>
+
+            {/* Locked Consultation Fee */}
+            <div
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                paddingTop: '0.625rem',
+                borderTop: '1px dashed var(--slate-200)',
+              }}
+            >
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', color: 'var(--slate-600)', fontSize: '0.875rem', fontWeight: 600 }}>
+                <IndianRupee size={15} style={{ color: 'var(--primary-700)' }} />
+                <span>Consultation Fee (Locked)</span>
+              </div>
+              <div style={{ fontWeight: 800, fontSize: '1rem', color: 'var(--primary-700)' }}>
+                {formatFeeDisplay(lockedAmount)}
+              </div>
+            </div>
           </div>
 
           {/* Patient Details Form Section */}
@@ -525,62 +712,216 @@ export default function BookingModal({
                   margin: 0,
                 }}
               >
-                Patient Details
+                Who is this appointment for?
               </h4>
             </div>
 
-            <p
-              style={{
-                fontSize: '0.8125rem',
-                color: 'var(--slate-500)',
-                margin: 0,
-                lineHeight: 1.4,
-              }}
-            >
-              Booking account: <strong>{patient?.name}</strong> (
-              <span className="code-chip" style={{ fontSize: '0.75rem' }}>
-                {patient?.id?.slice(-8) || 'ID'}
-              </span>
-              ). You can book for yourself or enter another person's name below.
-            </p>
-
-            {/* Editable Patient Full Name (Mandatory) */}
-            <div className="form-group" style={{ marginBottom: 0 }}>
-              <label
-                className="form-label"
-                htmlFor="patient-full-name"
-                style={{ fontSize: '0.8125rem' }}
-              >
-                Patient Full Name{' '}
-                <span style={{ color: 'var(--danger-500)' }}>*</span>
-              </label>
-              <input
-                id="patient-full-name"
-                type="text"
-                className="form-input"
-                value={patientName}
-                onChange={(e) => {
-                  setPatientName(e.target.value);
-                  if (nameError) setNameError(null);
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.6rem' }}>
+              <button
+                type="button"
+                className={`btn btn-sm ${patientType === 'SELF' ? 'btn-primary' : 'btn-secondary'}`}
+                onClick={() => {
+                  setPatientType('SELF');
+                  setAddingNewMember(false);
+                  setNameError(null);
                 }}
-                placeholder="Enter patient full name"
-                required
-                disabled={submitting || isExpired}
-              />
-              {nameError && (
-                <span
+              >
+                Myself
+              </button>
+              <button
+                type="button"
+                className={`btn btn-sm ${patientType === 'DEPENDENT' ? 'btn-primary' : 'btn-secondary'}`}
+                onClick={() => {
+                  setPatientType('DEPENDENT');
+                  setNameError(null);
+                  if (familyMembers.length === 0) {
+                    setAddingNewMember(true);
+                  }
+                }}
+              >
+                Someone Else
+              </button>
+            </div>
+
+            {patientType === 'DEPENDENT' && (
+              <div
+                style={{
+                  background: 'var(--slate-50)',
+                  border: '1px solid var(--slate-200)',
+                  borderRadius: 'var(--radius-md)',
+                  padding: '0.85rem',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: '0.65rem',
+                }}
+              >
+                {loadingMembers ? (
+                  <div style={{ fontSize: '0.8125rem', color: 'var(--slate-500)' }}>
+                    Loading saved family members...
+                  </div>
+                ) : (
+                  <>
+                    {familyMembers.length > 0 && !addingNewMember && (
+                      <div className="form-group" style={{ marginBottom: 0 }}>
+                        <label className="form-label" htmlFor="booking-dependent-select">
+                          Select Family Member or Friend
+                        </label>
+                        <select
+                          id="booking-dependent-select"
+                          className="form-select"
+                          value={selectedDependentId}
+                          onChange={(e) => {
+                            setSelectedDependentId(e.target.value);
+                            setNameError(null);
+                          }}
+                        >
+                          <option value="">-- Choose a saved profile --</option>
+                          {familyMembers.map((m) => (
+                            <option key={m.id} value={m.id}>
+                              {m.fullName} ({m.relationship}) — {m.phoneNumber}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                    )}
+
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                      <button
+                        type="button"
+                        className="review-link"
+                        style={{ fontSize: '0.8125rem' }}
+                        onClick={() => {
+                          setAddingNewMember((prev) => !prev);
+                          setNameError(null);
+                        }}
+                      >
+                        {addingNewMember
+                          ? familyMembers.length > 0
+                            ? '← Pick from saved members'
+                            : 'Cancel new profile'
+                          : '+ Add a new family member'}
+                      </button>
+                      <span style={{ fontSize: '0.75rem', color: 'var(--slate-500)' }}>
+                        No separate account needed
+                      </span>
+                    </div>
+
+                    {addingNewMember && (
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: '0.6rem', marginTop: '0.25rem' }}>
+                        <input
+                          type="text"
+                          className="form-input"
+                          placeholder="Full Name *"
+                          value={newMemberName}
+                          onChange={(e) => setNewMemberName(e.target.value)}
+                        />
+                        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.5rem' }}>
+                          <select
+                            className="form-select"
+                            value={newMemberRelationship}
+                            onChange={(e) => setNewMemberRelationship(e.target.value)}
+                          >
+                            {FAMILY_RELATIONSHIPS.map((rel) => (
+                              <option key={rel} value={rel}>
+                                {rel}
+                              </option>
+                            ))}
+                          </select>
+                          <input
+                            type="tel"
+                            className="form-input"
+                            placeholder="Contact Phone *"
+                            value={newMemberPhone}
+                            onChange={(e) => setNewMemberPhone(e.target.value)}
+                          />
+                        </div>
+                        <label
+                          style={{
+                            display: 'flex',
+                            alignItems: 'flex-start',
+                            gap: '0.45rem',
+                            fontSize: '0.8rem',
+                            color: 'var(--primary-900)',
+                            cursor: 'pointer',
+                          }}
+                        >
+                          <input
+                            type="checkbox"
+                            checked={newMemberAuthorized}
+                            onChange={(e) => setNewMemberAuthorized(e.target.checked)}
+                            style={{ marginTop: '0.2rem' }}
+                          />
+                          <span>{AUTHORIZATION_LABEL}</span>
+                        </label>
+                      </div>
+                    )}
+
+                    {nameError && (
+                      <p style={{ fontSize: '0.75rem', color: 'var(--danger-600)', margin: 0, fontWeight: 500 }}>
+                        {nameError}
+                      </p>
+                    )}
+                  </>
+                )}
+              </div>
+            )}
+
+            {patientType === 'SELF' && (
+              <>
+                <p
                   style={{
-                    fontSize: '0.75rem',
-                    color: 'var(--danger-600)',
-                    marginTop: '0.25rem',
-                    display: 'block',
-                    fontWeight: 600,
+                    fontSize: '0.8125rem',
+                    color: 'var(--slate-500)',
+                    margin: 0,
+                    lineHeight: 1.4,
                   }}
                 >
-                  {nameError}
-                </span>
-              )}
-            </div>
+                  Booking account: <strong>{patient?.name}</strong> (
+                  <span className="code-chip" style={{ fontSize: '0.75rem' }}>
+                    {patient?.email || patient?.id?.slice(-8) || 'ID'}
+                  </span>
+                  ).
+                </p>
+
+                {/* Editable Patient Full Name (Mandatory) */}
+                <div className="form-group" style={{ marginBottom: 0 }}>
+                  <label
+                    className="form-label"
+                    htmlFor="patient-full-name"
+                    style={{ fontSize: '0.8125rem' }}
+                  >
+                    Patient Full Name{' '}
+                    <span style={{ color: 'var(--danger-500)' }}>*</span>
+                  </label>
+                  <input
+                    id="patient-full-name"
+                    type="text"
+                    className="form-input"
+                    value={patientName}
+                    onChange={(e) => {
+                      setPatientName(e.target.value);
+                      if (nameError) setNameError(null);
+                    }}
+                    placeholder="Enter patient full name"
+                    required
+                    disabled={submitting || isExpired}
+                  />
+                  {nameError && (
+                    <span
+                      style={{
+                        fontSize: '0.75rem',
+                        color: 'var(--danger-600)',
+                        marginTop: '0.25rem',
+                        display: 'block',
+                        fontWeight: 600,
+                      }}
+                    >
+                      {nameError}
+                    </span>
+                  )}
+                </div>
+              </>
+            )}
 
             {/* Optional Issue Description */}
             <div className="form-group" style={{ marginBottom: 0 }}>
@@ -617,6 +958,21 @@ export default function BookingModal({
                 style={{ resize: 'vertical', fontSize: '0.875rem' }}
               />
             </div>
+
+            <MedicalReportSelector
+              patientType={patientType}
+              dependentId={patientType === 'DEPENDENT' ? selectedDependentId : null}
+              enabled={shareReportsEnabled}
+              selectedReportIds={selectedReportIds}
+              consentChecked={shareConsent}
+              disabled={submitting || isExpired}
+              onChange={(next) => {
+                setShareReportsEnabled(next.enabled);
+                setSelectedReportIds(next.selectedReportIds);
+                setSelectedReportsMeta(next.selectedReports || []);
+                setShareConsent(next.consentChecked);
+              }}
+            />
           </div>
         </div>
 

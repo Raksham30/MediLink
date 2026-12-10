@@ -9,17 +9,26 @@ const notificationService = require('../services/notificationService');
  */
 const getNotifications = async (req, res, next) => {
   try {
-    const recipientId =
-      req.params.recipientId ||
-      req.query.recipientId ||
-      req.user?.userId ||
-      req.headers['x-user-id'];
+    const requestedRecipientId = req.params.recipientId || req.query.recipientId;
+    if (
+      requestedRecipientId &&
+      req.user?.role !== 'admin' &&
+      String(requestedRecipientId) !== String(req.user?.userId)
+    ) {
+      return res.status(403).json({
+        success: false,
+        code: 403,
+        message: 'Forbidden: You are not authorized to view another user’s notifications.',
+      });
+    }
+
+    const recipientId = requestedRecipientId || req.user?.userId;
 
     if (!recipientId) {
       return res.status(400).json({
         success: false,
         code: 400,
-        message: 'recipientId is required (via route parameter, query, or auth token)',
+        message: 'recipientId is required',
       });
     }
 
@@ -52,7 +61,7 @@ const getNotifications = async (req, res, next) => {
 const markAsRead = async (req, res, next) => {
   try {
     const { id } = req.params;
-    const recipientId = req.user?.userId || req.headers['x-user-id'];
+    const recipientId = req.user?.userId;
 
     if (!id || !mongoose.Types.ObjectId.isValid(id)) {
       return res.status(400).json({
@@ -89,11 +98,20 @@ const markAsRead = async (req, res, next) => {
  */
 const markAllAsRead = async (req, res, next) => {
   try {
-    const recipientId =
-      req.params.recipientId ||
-      req.body?.recipientId ||
-      req.user?.userId ||
-      req.headers['x-user-id'];
+    const requestedRecipientId = req.params.recipientId || req.body?.recipientId;
+    if (
+      requestedRecipientId &&
+      req.user?.role !== 'admin' &&
+      String(requestedRecipientId) !== String(req.user?.userId)
+    ) {
+      return res.status(403).json({
+        success: false,
+        code: 403,
+        message: 'Forbidden: You are not authorized to modify another user’s notifications.',
+      });
+    }
+
+    const recipientId = requestedRecipientId || req.user?.userId;
 
     if (!recipientId) {
       return res.status(400).json({
@@ -158,7 +176,11 @@ const getAppointmentNotifications = async (req, res, next) => {
       });
     }
 
-    const notifications = await Notification.find({ appointmentId })
+    const filter = { appointmentId };
+    if (req.user?.role !== 'admin') {
+      filter.recipientId = String(req.user?.userId);
+    }
+    const notifications = await Notification.find(filter)
       .sort({ createdAt: -1 })
       .lean();
 
@@ -179,11 +201,20 @@ const getAppointmentNotifications = async (req, res, next) => {
  */
 const clearAllNotifications = async (req, res, next) => {
   try {
-    const recipientId =
-      req.params.recipientId ||
-      req.body?.recipientId ||
-      req.user?.userId ||
-      req.headers['x-user-id'];
+    const requestedRecipientId = req.params.recipientId || req.body?.recipientId;
+    if (
+      requestedRecipientId &&
+      req.user?.role !== 'admin' &&
+      String(requestedRecipientId) !== String(req.user?.userId)
+    ) {
+      return res.status(403).json({
+        success: false,
+        code: 403,
+        message: 'Forbidden: You are not authorized to clear another user’s notifications.',
+      });
+    }
+
+    const recipientId = requestedRecipientId || req.user?.userId;
 
     if (!recipientId) {
       return res.status(400).json({

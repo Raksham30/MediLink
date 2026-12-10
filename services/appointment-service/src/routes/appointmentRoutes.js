@@ -4,6 +4,8 @@ const {
   getAppointmentsByDoctor,
   getAppointmentsByPatient,
   cancelAppointment,
+  rescheduleAppointment,
+  completeAppointment,
   getAppointmentById,
   getCancellationEvent,
   listCancellationEvents,
@@ -14,31 +16,33 @@ const {
   checkoutHold,
   releaseHold,
 } = require('../controllers/slotController');
-const { authenticate } = require('../middleware/auth');
+const { strictAuthenticate } = require('../middleware/auth');
 
 const router = express.Router();
 
 // ── Slot Availability & Temporary Hold Routes ────────────────
-// Sub-routes must be registered before generic parameterized routes
 router.get('/slots', getAvailableSlots);
-router.post('/slots/hold', holdSlot);
-router.post('/slots/hold/:holdId/checkout', checkoutHold);
-router.post('/slots/hold/:holdId/release', releaseHold);
-router.delete('/slots/hold/:holdId', releaseHold);
+router.post('/slots/hold', strictAuthenticate, holdSlot);
+router.post('/slots/hold/:holdId/checkout', strictAuthenticate, checkoutHold);
+router.post('/slots/hold/:holdId/release', strictAuthenticate, releaseHold);
+router.delete('/slots/hold/:holdId', strictAuthenticate, releaseHold);
 
-// ── Notification System Integration (Member 3) ──────────────
-router.get('/events/cancellations', listCancellationEvents);
+// ── Notification System Integration ──────────────────────────
+router.get('/events/cancellations', strictAuthenticate, listCancellationEvents);
 
 // ── Appointment Booking & Specific Filter Lookups ────────────
-router.post('/', createAppointment);
-router.get('/doctor/:doctorId', getAppointmentsByDoctor);
-router.get('/patient/:patientId', getAppointmentsByPatient);
+router.post('/', strictAuthenticate, createAppointment);
+router.get('/doctor/:doctorId', strictAuthenticate, getAppointmentsByDoctor);
+router.get('/patient/:patientId', strictAuthenticate, getAppointmentsByPatient);
 
-// ── Appointment Cancellation & Single Appointment Details ────
-router.post('/:id/cancel', authenticate, cancelAppointment);
-router.patch('/:id/cancel', authenticate, cancelAppointment);
-router.get('/:id/cancellation-event', getCancellationEvent);
-router.get('/:id', getAppointmentById);
+// ── Appointment Cancellation, Completion & Single Details ────
+router.post('/:id/cancel', strictAuthenticate, cancelAppointment);
+router.patch('/:id/cancel', strictAuthenticate, cancelAppointment);
+router.post('/:id/reschedule', strictAuthenticate, rescheduleAppointment);
+router.patch('/:id/reschedule', strictAuthenticate, rescheduleAppointment);
+router.post('/:id/complete', strictAuthenticate, completeAppointment);
+router.patch('/:id/complete', strictAuthenticate, completeAppointment);
+router.get('/:id/cancellation-event', strictAuthenticate, getCancellationEvent);
+router.get('/:id', strictAuthenticate, getAppointmentById);
 
 module.exports = router;
-

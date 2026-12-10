@@ -1,9 +1,35 @@
 import React, { useEffect, useState } from 'react';
-import { useLocation } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import Navbar from '../components/Navbar';
+import HospitalDiscoverySection from '../components/HospitalDiscoverySection';
 import BookingModal from '../components/BookingModal';
+import { fetchHospitalDetailById } from '../utils/locationsApi';
 import CancellationModal from '../components/CancellationModal';
+import RescheduleModal from '../components/RescheduleModal';
+import {
+  DoctorRatingBadge,
+  PatientReviewActions,
+  ReviewModal,
+  ViewReviewModal,
+  EditReviewModal,
+  DeleteReviewModal,
+  isAppointmentEligibleForReview,
+  sortDoctorsByRating,
+} from '../components/reviews';
+import { authFetch } from '../utils/api';
+import { formatFeeDisplay, formatINR } from '../utils/currency';
+import {
+  createReview,
+  deleteReview,
+  editReview,
+  getMyReviews,
+} from '../utils/reviewsApi';
+import {
+  APPOINTMENTS_UPDATED_EVENT,
+  REVIEW_PUBLISHED_TOAST,
+  notifyAppointmentsUpdated,
+} from '../utils/reviewPromptLogic';
 import {
   User,
   Calendar,
@@ -18,10 +44,13 @@ import {
   Lock,
   RefreshCw,
   X,
+  CreditCard,
+  IndianRupee,
 } from 'lucide-react';
 
 const HOSPITAL_API_URL = import.meta.env.VITE_HOSPITAL_API_URL || 'http://localhost:5002';
 const APPOINTMENT_API_URL = import.meta.env.VITE_APPOINTMENT_API_URL || 'http://localhost:5003';
+const PAYMENT_API_URL = import.meta.env.VITE_PAYMENT_API_URL || 'http://localhost:5004';
 
 // Booking wizard steps, in order:
 //   hospitals -> categories -> doctors -> booking
@@ -41,17 +70,76 @@ const getTodayDateString = () => {
 };
 
 export default function PatientDashboard() {
-  const { user, accessToken } = useAuth();
+  const { user, accessToken, refreshAccessToken } = useAuth();
   const location = useLocation();
 
-  // Pick up success notification if returning from checkout
+  const [preselectedDependent, setPreselectedDependent] = useState(null);
+
+  // Pick up success notification, preselected dependent, or AI booking handoff query params
   useEffect(() => {
     if (location.state?.bookingSuccess) {
       setBookingSuccess(location.state.bookingSuccess);
-      if (user?.id) fetchAppointments();
+      if (user?.id) {
+        fetchAppointments();
+        fetchPaymentHistory();
+      }
+      window.history.replaceState({}, document.title);
+    }
+    if (location.state?.preselectedDependent) {
+      setPreselectedDependent(location.state.preselectedDependent);
       window.history.replaceState({}, document.title);
     }
   }, [location.state, user?.id]);
+
+  useEffect(() => {
+    const params = new URLSearchParams(location.search || '');
+    const handoffHospitalId = params.get('hospitalId');
+    const handoffDoctorId = params.get('doctorId');
+    const handoffCategoryId = params.get('categoryId');
+
+    if (!handoffHospitalId || !handoffDoctorId) return;
+
+    let active = true;
+    setSelectingHospitalId(handoffHospitalId);
+    setHospitalsError(null);
+
+    fetchHospitalDetailById(handoffHospitalId)
+      .then((fullHospital) => {
+        if (!active) return;
+        const doctorsList = (fullHospital?.doctors || []).filter((d) => d.isActive !== false);
+        const matchedDoctor = doctorsList.find(
+          (d) => String(d.doctorId) === String(handoffDoctorId)
+        );
+        if (!matchedDoctor) {
+          setHospitalsError('Selected doctor is no longer available at this hospital.');
+          return;
+        }
+        const categoriesList = fullHospital?.categories || [];
+        const matchedCategory =
+          categoriesList.find((c) => handoffCategoryId && String(c._id) === String(handoffCategoryId)) ||
+          categoriesList.find(
+            (c) =>
+              String(c.name || '').trim().toLowerCase() ===
+              String(matchedDoctor.specialization || '').trim().toLowerCase()
+          ) ||
+          null;
+
+        setSelectedHospital(fullHospital);
+        setSelectedCategory(matchedCategory?.name || matchedDoctor.specialization || null);
+        chooseDoctor(matchedDoctor);
+      })
+      .catch((err) => {
+        if (!active) return;
+        setHospitalsError(err.message || 'Could not load selected hospital or doctor.');
+      })
+      .finally(() => {
+        if (active) setSelectingHospitalId(null);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [location.search]);
 
   // ── Hospital / category / doctor browsing state ─────────────
   const [step, setStep] = useState(STEP.HOSPITALS);
@@ -62,6 +150,7 @@ export default function PatientDashboard() {
   const [selectedHospital, setSelectedHospital] = useState(null);
   const [selectedCategory, setSelectedCategory] = useState(null);
   const [selectedDoctor, setSelectedDoctor] = useState(null);
+  const [doctorSort, setDoctorSort] = useState('default');
 
   // ── Slot discovery & 5-minute hold booking state ────────────
   const [selectedDate, setSelectedDate] = useState(getTodayDateString());
@@ -78,11 +167,25 @@ export default function PatientDashboard() {
   // ── This patient's existing appointments & cancellation state ──
   const [appointments, setAppointments] = useState([]);
   const [appointmentsTab, setAppointmentsTab] = useState('upcoming'); // 'upcoming' | 'all' | 'past'
+  const [patientTypeFilter, setPatientTypeFilter] = useState('ALL'); // 'ALL' | 'SELF' | 'DEPENDENT'
   const [loadingAppointments, setLoadingAppointments] = useState(true);
   const [appointmentsError, setAppointmentsError] = useState(null);
   const [cancellingAppointment, setCancellingAppointment] = useState(null);
+  const [reschedulingAppointment, setReschedulingAppointment] = useState(null);
   const [cancellationSuccess, setCancellationSuccess] = useState(null);
   const [showAllAppointments, setShowAllAppointments] = useState(false);
+
+  // ── Patient payment transaction history ─────────────────────
+  const [payments, setPayments] = useState([]);
+  const [loadingPayments, setLoadingPayments] = useState(false);
+  const [paymentsError, setPaymentsError] = useState(null);
+
+  // ── Patient review history & modals ─────────────────────────
+  const [reviewsByAppointmentId, setReviewsByAppointmentId] = useState({});
+  const [reviewModalState, setReviewModalState] = useState(null);
+  const [reviewActionSubmitting, setReviewActionSubmitting] = useState(false);
+  const [reviewActionError, setReviewActionError] = useState(null);
+  const [reviewSuccessNotice, setReviewSuccessNotice] = useState(null);
 
   const handleCancellationSuccess = (_cancelledAppt) => {
     setCancellationSuccess('Appointment successfully cancelled. The reserved slot has been released.');
@@ -132,7 +235,11 @@ export default function PatientDashboard() {
       setLoadingAppointments(true);
       setAppointmentsError(null);
 
-      const res = await fetch(`${APPOINTMENT_API_URL}/api/appointments/patient/${user.id}`);
+      const res = await authFetch(
+        `${APPOINTMENT_API_URL}/api/appointments/patient/${user.id}`,
+        {},
+        { accessToken, refreshAccessToken }
+      );
       let data;
       try {
         data = await res.json();
@@ -145,6 +252,7 @@ export default function PatientDashboard() {
       }
 
       setAppointments(data.data || []);
+      notifyAppointmentsUpdated({ source: 'appointments_refresh' });
     } catch (err) {
       if (err instanceof TypeError) {
         setAppointmentsError('Could not reach the Appointment service. Please check your connection or try again shortly.');
@@ -160,16 +268,97 @@ export default function PatientDashboard() {
     fetchHospitals();
   }, []);
 
+  const fetchPaymentHistory = async () => {
+    if (!user?.id || !accessToken) return;
+    try {
+      setLoadingPayments(true);
+      setPaymentsError(null);
+      const res = await authFetch(
+        `${PAYMENT_API_URL}/api/payments/history?limit=25`,
+        { method: 'GET' },
+        { accessToken, refreshAccessToken }
+      );
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        throw new Error(data.message || `Payment service error (HTTP ${res.status})`);
+      }
+      setPayments(data.data || []);
+    } catch (err) {
+      if (err instanceof TypeError) {
+        setPaymentsError('Could not reach the Payment service.');
+      } else {
+        setPaymentsError(err.message);
+      }
+    } finally {
+      setLoadingPayments(false);
+    }
+  };
+
+  const fetchMyReviewsBatch = async () => {
+    if (!user?.id || !accessToken) return;
+    try {
+      const data = await getMyReviews(
+        { page: 1, limit: 50 },
+        { accessToken, refreshAccessToken }
+      );
+      const nextMap = {};
+      for (const rev of data?.reviews || []) {
+        if (rev?.appointmentId) {
+          nextMap[rev.appointmentId] = rev;
+        }
+      }
+      setReviewsByAppointmentId(nextMap);
+    } catch {
+      // Non-blocking: appointment history remains usable even if reviews fail to load
+    }
+  };
+
   useEffect(() => {
-    if (user?.id) fetchAppointments();
-  }, [user?.id]);
+    if (user?.id) {
+      fetchAppointments();
+      fetchPaymentHistory();
+      fetchMyReviewsBatch();
+    }
+  }, [user?.id, accessToken]);
+
+  useEffect(() => {
+    if (!user?.id || !accessToken) return undefined;
+    const handleUpdated = (event) => {
+      if (event?.detail?.source !== 'appointments_refresh') {
+        fetchMyReviewsBatch();
+      }
+    };
+    window.addEventListener(APPOINTMENTS_UPDATED_EVENT, handleUpdated);
+    return () => window.removeEventListener(APPOINTMENTS_UPDATED_EVENT, handleUpdated);
+  }, [user?.id, accessToken]);
+
+  const [selectingHospitalId, setSelectingHospitalId] = useState(null);
 
   // ── Navigation helpers ───────────────────────────────────────
-  const chooseHospital = (hospital) => {
-    setSelectedHospital(hospital);
-    setSelectedCategory(null);
-    setSelectedDoctor(null);
-    setStep(STEP.CATEGORIES);
+  const chooseHospital = async (hospitalOrCard) => {
+    if (Array.isArray(hospitalOrCard?.doctors)) {
+      setSelectedHospital(hospitalOrCard);
+      setSelectedCategory(null);
+      setSelectedDoctor(null);
+      setStep(STEP.CATEGORIES);
+      return;
+    }
+
+    const targetId = hospitalOrCard?.id || hospitalOrCard?._id;
+    if (!targetId) return;
+    setSelectingHospitalId(targetId);
+    setHospitalsError(null);
+    try {
+      const fullHospital = await fetchHospitalDetailById(targetId);
+      setSelectedHospital(fullHospital);
+      setSelectedCategory(null);
+      setSelectedDoctor(null);
+      setStep(STEP.CATEGORIES);
+    } catch (err) {
+      setHospitalsError(err.message || 'Could not load hospital doctors.');
+    } finally {
+      setSelectingHospitalId(null);
+    }
   };
 
   const chooseCategory = (category) => {
@@ -267,18 +456,25 @@ export default function PatientDashboard() {
     (d) => (d.specialization || 'General Medicine') === selectedCategory
   );
 
-  // ── 5-Minute Slot Hold Acquisition ───────────────────────────
+  // ── 10-Minute Slot Hold Acquisition ───────────────────────────
   const handleSlotClick = async (slot) => {
     if (slot.status === 'booked' || slot.status === 'past') return;
 
-    // If already held by current patient, re-open modal with existing hold
+    // If already held by current patient, re-open modal with existing hold & locked fee
     if (slot.status === 'held' && slot.isHeldByMe && slot.holdId) {
       setActiveHold({
         holdId: slot.holdId,
         date: slot.datetime,
         doctorId: selectedDoctor.doctorId,
         hospitalId: selectedHospital._id,
+        categoryId: slot.holdDetails?.categoryId || selectedCategory,
         expiresAt: slot.holdExpiresAt,
+        amount: slot.holdDetails?.amount ?? selectedDoctor.effectiveFee ?? 200,
+        currency: slot.holdDetails?.currency || 'INR',
+        feeSource: slot.holdDetails?.feeSource || selectedDoctor.feeSource || 'hospital',
+        priceLockedAt: slot.holdDetails?.priceLockedAt,
+        patientName: slot.holdDetails?.patientName || '',
+        issueDescription: slot.holdDetails?.issueDescription || '',
       });
       setIsBookingModalOpen(true);
       return;
@@ -296,16 +492,19 @@ export default function PatientDashboard() {
     setHoldingSlotDatetime(slot.datetime);
 
     try {
-      const res = await fetch(`${APPOINTMENT_API_URL}/api/appointments/slots/hold`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          patientId: user.id,
-          doctorId: selectedDoctor.doctorId,
-          hospitalId: selectedHospital._id,
-          date: slot.datetime,
-        }),
-      });
+      const res = await authFetch(
+        `${APPOINTMENT_API_URL}/api/appointments/slots/hold`,
+        {
+          method: 'POST',
+          body: JSON.stringify({
+            doctorId: selectedDoctor.doctorId,
+            hospitalId: selectedHospital._id,
+            categoryId: selectedCategory,
+            date: slot.datetime,
+          }),
+        },
+        { accessToken, refreshAccessToken }
+      );
 
       const data = await res.json();
 
@@ -354,17 +553,137 @@ export default function PatientDashboard() {
     (a, b) => new Date(b.date) - new Date(a.date)
   );
 
-  const displayedAppointments =
+  const baseDisplayedAppointments =
     appointmentsTab === 'upcoming'
       ? upcomingAppointments
       : appointmentsTab === 'past'
       ? pastAppointments
       : allSortedAppointments;
 
+  const displayedAppointments = baseDisplayedAppointments.filter((appt) => {
+    if (patientTypeFilter === 'SELF') {
+      return (appt.patientType || 'SELF') === 'SELF';
+    }
+    if (patientTypeFilter === 'DEPENDENT') {
+      return appt.patientType === 'DEPENDENT';
+    }
+    return true;
+  });
+
   const visibleAppointments = showAllAppointments
     ? displayedAppointments
     : displayedAppointments.slice(0, APPOINTMENTS_PREVIEW_COUNT);
   const hasMoreAppointments = displayedAppointments.length > APPOINTMENTS_PREVIEW_COUNT;
+
+  const doctorMetaById = {};
+  for (const hosp of hospitals) {
+    for (const doc of hosp.doctors || []) {
+      if (doc.doctorId && !doctorMetaById[doc.doctorId]) {
+        doctorMetaById[doc.doctorId] = {
+          doctorName: doc.name || 'Doctor',
+          specialization: doc.specialization || 'Consultation',
+          hospitalName: hosp.name || 'MediLink Hospital',
+        };
+      }
+    }
+  }
+
+  const closeReviewModal = () => {
+    if (reviewActionSubmitting) return;
+    setReviewModalState(null);
+    setReviewActionError(null);
+  };
+
+  const handleWriteReviewSubmit = async ({ rating, feedback, publicConsent }) => {
+    const targetAppt = reviewModalState?.appointment;
+    if (!targetAppt?._id) return;
+
+    setReviewActionSubmitting(true);
+    setReviewActionError(null);
+    try {
+      const data = await createReview(
+        {
+          appointmentId: targetAppt._id,
+          rating,
+          feedback,
+          publicConsent,
+        },
+        { accessToken, refreshAccessToken }
+      );
+      if (data?.review) {
+        setReviewsByAppointmentId((prev) => ({
+          ...prev,
+          [targetAppt._id]: data.review,
+        }));
+      }
+      setReviewModalState(null);
+      setReviewSuccessNotice(REVIEW_PUBLISHED_TOAST);
+      notifyAppointmentsUpdated({ source: 'review_created' });
+    } catch (err) {
+      const msg = err?.message || 'Failed to submit review. Please try again.';
+      setReviewActionError(msg);
+      throw new Error(msg);
+    } finally {
+      setReviewActionSubmitting(false);
+    }
+  };
+
+  const handleEditReviewSubmit = async ({ rating, feedback }) => {
+    const targetReview = reviewModalState?.review;
+    if (!targetReview?.id) return;
+
+    setReviewActionSubmitting(true);
+    setReviewActionError(null);
+    try {
+      const data = await editReview(
+        targetReview.id,
+        { rating, feedback },
+        { accessToken, refreshAccessToken }
+      );
+      if (data?.review) {
+        setReviewsByAppointmentId((prev) => ({
+          ...prev,
+          [data.review.appointmentId]: data.review,
+        }));
+      }
+      setReviewModalState(null);
+      setReviewSuccessNotice('Your review has been updated.');
+      notifyAppointmentsUpdated({ source: 'review_updated' });
+    } catch (err) {
+      const msg = err?.message || 'Failed to update review. Please try again.';
+      setReviewActionError(msg);
+      throw new Error(msg);
+    } finally {
+      setReviewActionSubmitting(false);
+    }
+  };
+
+  const handleDeleteReviewConfirm = async () => {
+    const targetReview = reviewModalState?.review;
+    const targetApptId =
+      targetReview?.appointmentId || reviewModalState?.appointment?._id;
+    if (!targetReview?.id) return;
+
+    setReviewActionSubmitting(true);
+    setReviewActionError(null);
+    try {
+      await deleteReview(targetReview.id, { accessToken, refreshAccessToken });
+      if (targetApptId) {
+        setReviewsByAppointmentId((prev) => {
+          const next = { ...prev };
+          delete next[targetApptId];
+          return next;
+        });
+      }
+      setReviewModalState(null);
+      setReviewSuccessNotice('Your review has been deleted.');
+      notifyAppointmentsUpdated({ source: 'review_deleted' });
+    } catch (err) {
+      setReviewActionError(err?.message || 'Failed to delete review. Please try again.');
+    } finally {
+      setReviewActionSubmitting(false);
+    }
+  };
 
   return (
     <div className="app-layout">
@@ -380,21 +699,98 @@ export default function PatientDashboard() {
           </div>
         </div>
 
+        {/* AI Health Assistant Entry Card */}
+        <div
+          className="card"
+          style={{
+            marginBottom: '1.5rem',
+            background: 'linear-gradient(135deg, #f0fdfa 0%, #ffffff 100%)',
+            border: '1px solid #99f6e4',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            flexWrap: 'wrap',
+            gap: '1rem',
+          }}
+        >
+          <div>
+            <h2 style={{ fontSize: '1.1rem', fontWeight: 700, color: '#0f766e', margin: '0 0 0.25rem' }}>
+              Not sure which doctor to consult?
+            </h2>
+            <p style={{ fontSize: '0.88rem', color: 'var(--slate-600)', margin: 0 }}>
+              Describe your symptoms to MediLink AI to get care navigation guidance and matched specialists near you.
+            </p>
+          </div>
+          <Link
+            to="/ai-assistant"
+            className="btn btn-primary"
+            style={{ textDecoration: 'none' }}
+          >
+            Chat with AI
+          </Link>
+        </div>
+
         {/* Patient Profile Card */}
         <div className="card" style={{ marginBottom: '1.75rem' }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', marginBottom: '1.25rem' }}>
-            <div className="stat-icon-wrapper" style={{ backgroundColor: 'var(--info-50)', color: 'var(--info-700)', width: '40px', height: '40px' }}>
-              <User size={22} />
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '0.75rem', marginBottom: '1.25rem' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
+              <div className="stat-icon-wrapper" style={{ backgroundColor: 'var(--info-50)', color: 'var(--info-700)', width: '40px', height: '40px' }}>
+                <User size={22} />
+              </div>
+              <div>
+                <h2 style={{ fontSize: '1.25rem', fontWeight: 700, color: 'var(--slate-900)' }}>
+                  Account Information
+                </h2>
+                <p style={{ fontSize: '0.8125rem', color: 'var(--slate-500)' }}>
+                  Registered MediLink Patient Profile
+                </p>
+              </div>
             </div>
-            <div>
-              <h2 style={{ fontSize: '1.25rem', fontWeight: 700, color: 'var(--slate-900)' }}>
-                Account Information
-              </h2>
-              <p style={{ fontSize: '0.8125rem', color: 'var(--slate-500)' }}>
-                Registered MediLink Patient Profile
-              </p>
+            <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
+              <Link
+                to="/patient/profile"
+                className="btn btn-outline-primary btn-sm"
+                style={{ textDecoration: 'none' }}
+              >
+                My Profile
+              </Link>
+              <Link
+                to="/patient/medical-records"
+                className="btn btn-outline-primary btn-sm"
+                style={{ textDecoration: 'none' }}
+              >
+                My Medical Records
+              </Link>
+              <Link
+                to="/patient/medical-records/reports"
+                className="btn btn-outline-primary btn-sm"
+                style={{ textDecoration: 'none' }}
+              >
+                Medical Reports
+              </Link>
+              <Link
+                to="/patient/family-members"
+                className="btn btn-outline-primary btn-sm"
+                style={{ textDecoration: 'none' }}
+              >
+                Friends &amp; Family
+              </Link>
             </div>
           </div>
+          {preselectedDependent && (
+            <div className="alert alert-info" style={{ marginBottom: '1rem', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <span>
+                Booking for: <strong>{preselectedDependent.fullName}</strong> ({preselectedDependent.relationship})
+              </span>
+              <button
+                type="button"
+                className="review-link"
+                onClick={() => setPreselectedDependent(null)}
+              >
+                Clear
+              </button>
+            </div>
+          )}
 
           <div style={{
             display: 'grid',
@@ -453,57 +849,16 @@ export default function PatientDashboard() {
           {/* Step: Hospitals */}
           {step === STEP.HOSPITALS && (
             <>
-              {loadingHospitals ? (
-                <p style={{ color: 'var(--slate-500)' }}>Loading available hospitals...</p>
-              ) : hospitalsError ? (
-                <div className="alert alert-error" style={{ margin: 0 }}>
+              {hospitalsError && (
+                <div className="alert alert-error" style={{ marginBottom: '1rem' }}>
                   <AlertCircle size={18} style={{ flexShrink: 0 }} />
                   <div>{hospitalsError}</div>
                 </div>
-              ) : hospitals.length === 0 ? (
-                <div className="placeholder-box" style={{ minHeight: '160px' }}>
-                  <div className="placeholder-icon">
-                    <Building2 size={24} />
-                  </div>
-                  <div className="placeholder-title">No Hospitals Available</div>
-                  <p className="placeholder-text">
-                    There are no hospitals on the platform yet. Please check back later.
-                  </p>
-                </div>
-              ) : (
-                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(300px, 1fr))', gap: '1.25rem' }}>
-                  {hospitals.map((hospital) => (
-                    <div
-                      key={hospital._id}
-                      className="card card-clickable"
-                      onClick={() => chooseHospital(hospital)}
-                      style={{ display: 'flex', flexDirection: 'column', justifyContent: 'space-between' }}
-                    >
-                      <div>
-                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '0.75rem', marginBottom: '0.75rem' }}>
-                          <h3 style={{ fontSize: '1.0625rem', fontWeight: 700, color: 'var(--slate-900)' }}>
-                            {hospital.name}
-                          </h3>
-                          <span className="badge doctor" style={{ whiteSpace: 'nowrap' }}>
-                            {hospital.doctors?.length || 0} Doctor{hospital.doctors?.length !== 1 ? 's' : ''}
-                          </span>
-                        </div>
-
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '0.375rem', color: 'var(--slate-500)', fontSize: '0.875rem', marginBottom: '1rem' }}>
-                          <MapPin size={16} style={{ flexShrink: 0 }} />
-                          <span>{hospital.address || 'Address not specified'}</span>
-                        </div>
-
-                        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.375rem' }}>
-                          {(hospital.departments || []).map((dept) => (
-                            <span key={dept} className="badge department">{dept}</span>
-                          ))}
-                        </div>
-                      </div>
-                    </div>
-                  ))}
-                </div>
               )}
+              <HospitalDiscoverySection
+                onSelectHospital={chooseHospital}
+                selectingHospitalId={selectingHospitalId}
+              />
             </>
           )}
 
@@ -523,6 +878,10 @@ export default function PatientDashboard() {
                     const count = (selectedHospital.doctors || []).filter(
                       (d) => (d.specialization || 'General Medicine') === dept
                     ).length;
+                    const catObj = (selectedHospital.categories || []).find(
+                      (c) => c.name?.toLowerCase() === dept.toLowerCase()
+                    );
+                    const catFee = catObj ? catObj.effectiveFee : (selectedHospital.defaultFee ?? 200);
                     return (
                       <div
                         key={dept}
@@ -534,6 +893,11 @@ export default function PatientDashboard() {
                         <div style={{ fontWeight: 700, color: 'var(--slate-900)' }}>{dept}</div>
                         <div style={{ fontSize: '0.8125rem', color: 'var(--slate-500)', marginTop: '0.25rem' }}>
                           {count} doctor{count !== 1 ? 's' : ''} available
+                        </div>
+                        <div style={{ marginTop: '0.5rem' }}>
+                          <span className="badge doctor" style={{ fontSize: '0.75rem', textTransform: 'none' }}>
+                            {formatFeeDisplay(catFee)}
+                          </span>
                         </div>
                       </div>
                     );
@@ -547,9 +911,34 @@ export default function PatientDashboard() {
           {step === STEP.DOCTORS && selectedHospital && selectedCategory && (
             <>
               <BackBar onBack={() => backTo(STEP.CATEGORIES)} label="Back to Categories" />
-              <h3 style={{ fontSize: '1rem', fontWeight: 700, color: 'var(--slate-800)', marginBottom: '1rem' }}>
-                {selectedCategory} — Choose a Doctor
-              </h3>
+              <div
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  flexWrap: 'wrap',
+                  gap: '0.75rem',
+                  marginBottom: '1rem',
+                }}
+              >
+                <h3 style={{ fontSize: '1rem', fontWeight: 700, color: 'var(--slate-800)', margin: 0 }}>
+                  {selectedCategory} — Choose a Doctor
+                </h3>
+                {doctorsInCategory.length > 1 && (
+                  <label style={{ fontSize: '0.8125rem', color: 'var(--slate-600)', fontWeight: 600 }}>
+                    Sort:{' '}
+                    <select
+                      value={doctorSort}
+                      onChange={(e) => setDoctorSort(e.target.value)}
+                      className="form-select"
+                      style={{ display: 'inline-block', width: 'auto', padding: '0.3rem 0.5rem', fontSize: '0.8125rem' }}
+                    >
+                      <option value="default">Default</option>
+                      <option value="highest_rated">Highest Rated</option>
+                    </select>
+                  </label>
+                )}
+              </div>
 
               {doctorsInCategory.length === 0 ? (
                 <div className="placeholder-box" style={{ minHeight: '140px' }}>
@@ -563,27 +952,54 @@ export default function PatientDashboard() {
                 </div>
               ) : (
                 <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(260px, 1fr))', gap: '1rem' }}>
-                  {doctorsInCategory.map((doctor) => (
-                    <div
-                      key={doctor.doctorId}
-                      className="card card-clickable"
-                      onClick={() => chooseDoctor(doctor)}
-                      style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}
-                    >
-                      <div style={{
-                        width: '40px', height: '40px', borderRadius: '50%',
-                        backgroundColor: 'var(--primary-100)', color: 'var(--primary-800)',
-                        display: 'flex', alignItems: 'center', justifyContent: 'center',
-                        fontWeight: 700, flexShrink: 0,
-                      }}>
-                        {doctor.name ? doctor.name.charAt(0) : 'D'}
+                  {(doctorSort === 'highest_rated'
+                    ? sortDoctorsByRating(doctorsInCategory)
+                    : doctorsInCategory
+                  ).map((doctor) => {
+                    const docFee =
+                      doctor.effectiveFee !== undefined && doctor.effectiveFee !== null
+                        ? doctor.effectiveFee
+                        : (selectedHospital.defaultFee ?? 200);
+                    return (
+                      <div
+                        key={doctor.doctorId}
+                        className="card card-clickable"
+                        onClick={() => chooseDoctor(doctor)}
+                        style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.75rem' }}
+                      >
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
+                          <div style={{
+                            width: '40px', height: '40px', borderRadius: '50%',
+                            backgroundColor: 'var(--primary-100)', color: 'var(--primary-800)',
+                            display: 'flex', alignItems: 'center', justifyContent: 'center',
+                            fontWeight: 700, flexShrink: 0,
+                          }}>
+                            {doctor.name ? doctor.name.charAt(0) : 'D'}
+                          </div>
+                          <div>
+                            <div style={{ fontWeight: 700, color: 'var(--slate-900)' }}>{doctor.name}</div>
+                            <div style={{ fontSize: '0.8125rem', color: 'var(--slate-500)' }}>{doctor.specialization}</div>
+                            <div style={{ marginTop: '0.25rem' }}>
+                              <DoctorRatingBadge ratingSummary={doctor.ratingSummary} size={13} />
+                            </div>
+                          </div>
+                        </div>
+                        <div style={{ textAlign: 'right', flexShrink: 0, display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: '0.35rem' }}>
+                          <span className="badge doctor" style={{ fontSize: '0.75rem', textTransform: 'none' }}>
+                            {formatFeeDisplay(docFee)}
+                          </span>
+                          <Link
+                            to={`/doctors/${encodeURIComponent(doctor.doctorId)}`}
+                            onClick={(e) => e.stopPropagation()}
+                            className="review-link"
+                            style={{ fontSize: '0.75rem' }}
+                          >
+                            View Reviews
+                          </Link>
+                        </div>
                       </div>
-                      <div>
-                        <div style={{ fontWeight: 700, color: 'var(--slate-900)' }}>{doctor.name}</div>
-                        <div style={{ fontSize: '0.8125rem', color: 'var(--slate-500)' }}>{doctor.specialization}</div>
-                      </div>
-                    </div>
-                  ))}
+                    );
+                  })}
                 </div>
               )}
             </>
@@ -619,15 +1035,44 @@ export default function PatientDashboard() {
                   <div style={{ fontSize: '0.875rem', color: 'var(--primary-700)', fontWeight: 600, marginBottom: '0.375rem' }}>
                     {selectedDoctor.specialization}
                   </div>
+                  <div style={{ marginBottom: '0.375rem' }}>
+                    <DoctorRatingBadge ratingSummary={selectedDoctor.ratingSummary} size={14} />
+                  </div>
                   <div style={{ display: 'flex', alignItems: 'center', gap: '0.375rem', color: 'var(--slate-500)', fontSize: '0.875rem' }}>
                     <Building2 size={15} />
                     <span>{selectedHospital.name}</span>
                     {selectedHospital.address && <span>• {selectedHospital.address}</span>}
                   </div>
                 </div>
+
+                <div
+                  style={{
+                    backgroundColor: '#ffffff',
+                    border: '1px solid var(--primary-200)',
+                    borderRadius: 'var(--radius-md)',
+                    padding: '0.75rem 1rem',
+                    textAlign: 'right',
+                  }}
+                >
+                  <div style={{ fontSize: '0.7rem', textTransform: 'uppercase', color: 'var(--slate-500)', fontWeight: 700 }}>
+                    Consultation Fee
+                  </div>
+                  <div style={{ fontSize: '1.25rem', fontWeight: 800, color: 'var(--primary-700)' }}>
+                    {formatFeeDisplay(selectedDoctor.effectiveFee ?? selectedHospital.defaultFee ?? 200)}
+                  </div>
+                </div>
               </div>
 
               {/* Success Notification */}
+              {selectedHospital?.isDemo && (
+                <div className="alert alert-warning" style={{ marginBottom: '1rem' }}>
+                  <AlertCircle size={18} style={{ flexShrink: 0 }} />
+                  <div>
+                    This is a demonstration hospital. Appointments are for testing purposes only and do not provide real medical services.
+                  </div>
+                </div>
+              )}
+
               {bookingSuccess && (
                 <div className="alert alert-success" style={{ marginBottom: '1.5rem' }}>
                   <CheckCircle size={18} style={{ flexShrink: 0 }} />
@@ -1042,6 +1487,27 @@ export default function PatientDashboard() {
             </button>
           </div>
 
+          {/* Identity Filter: All / My Appointments / Friends & Family */}
+          <div style={{ display: 'flex', gap: '0.5rem', marginBottom: '1rem', flexWrap: 'wrap' }}>
+            {[
+              { key: 'ALL', label: 'All' },
+              { key: 'SELF', label: 'My Appointments' },
+              { key: 'DEPENDENT', label: 'Friends & Family' },
+            ].map((item) => (
+              <button
+                key={item.key}
+                type="button"
+                className={`btn btn-sm ${patientTypeFilter === item.key ? 'btn-primary' : 'btn-secondary'}`}
+                onClick={() => {
+                  setPatientTypeFilter(item.key);
+                  setShowAllAppointments(false);
+                }}
+              >
+                {item.label}
+              </button>
+            ))}
+          </div>
+
           {cancellationSuccess && (
             <div
               className="alert alert-success"
@@ -1127,8 +1593,16 @@ export default function PatientDashboard() {
                         </td>
                         <td>
                           <div style={{ fontWeight: 600, color: 'var(--slate-800)' }}>
-                            {appt.patientName || user?.name}
+                            {appt.patientSnapshot?.fullName || appt.patientName || user?.name}
                           </div>
+                          {appt.patientType === 'DEPENDENT' && (
+                            <div style={{ marginTop: '0.2rem' }}>
+                              <span className="badge department" style={{ fontSize: '0.7rem', textTransform: 'none' }}>
+                                Booked for: {appt.patientSnapshot?.fullName || appt.patientName}
+                                {appt.patientSnapshot?.relationship ? ` (${appt.patientSnapshot.relationship})` : ''}
+                              </span>
+                            </div>
+                          )}
                           {appt.issueDescription && (
                             <div style={{ fontSize: '0.75rem', color: 'var(--slate-500)', fontStyle: 'italic', marginTop: '0.1rem' }}>
                               {appt.issueDescription}
@@ -1157,24 +1631,103 @@ export default function PatientDashboard() {
                           </div>
                         </td>
                         <td style={{ textAlign: 'right' }}>
-                          {appt.status === 'scheduled' ? (
-                            <button
-                              type="button"
-                              className="btn btn-danger btn-sm"
-                              style={{
-                                padding: '0.25rem 0.625rem',
-                                fontSize: '0.75rem',
-                                fontWeight: 600,
-                              }}
-                              onClick={() => setCancellingAppointment(appt)}
-                            >
-                              Cancel
-                            </button>
-                          ) : (
-                            <span style={{ fontSize: '0.75rem', color: 'var(--slate-400)' }}>
-                              —
-                            </span>
-                          )}
+                          {(() => {
+                            const existingReview = reviewsByAppointmentId[appt._id] || null;
+                            const docMeta = doctorMetaById[appt.doctorId] || null;
+                            const canCancel = appt.status === 'scheduled';
+                            const hasReviewUi =
+                              Boolean(existingReview) || isAppointmentEligibleForReview(appt);
+
+                            if (!canCancel && !hasReviewUi) {
+                              return (
+                                <span style={{ fontSize: '0.75rem', color: 'var(--slate-400)' }}>
+                                  —
+                                </span>
+                              );
+                            }
+
+                            return (
+                              <div
+                                style={{
+                                  display: 'inline-flex',
+                                  alignItems: 'center',
+                                  justifyContent: 'flex-end',
+                                  gap: '0.5rem',
+                                  flexWrap: 'wrap',
+                                }}
+                              >
+                                {canCancel && (
+                                  <>
+                                    <button
+                                      type="button"
+                                      className="btn btn-secondary btn-sm"
+                                      style={{
+                                        padding: '0.25rem 0.625rem',
+                                        fontSize: '0.75rem',
+                                        fontWeight: 600,
+                                      }}
+                                      onClick={() => setReschedulingAppointment(appt)}
+                                    >
+                                      Reschedule
+                                    </button>
+                                    <button
+                                      type="button"
+                                      className="btn btn-danger btn-sm"
+                                      style={{
+                                        padding: '0.25rem 0.625rem',
+                                        fontSize: '0.75rem',
+                                        fontWeight: 600,
+                                      }}
+                                      onClick={() => setCancellingAppointment(appt)}
+                                    >
+                                      Cancel
+                                    </button>
+                                  </>
+                                )}
+                                <PatientReviewActions
+                                  appointment={appt}
+                                  review={existingReview}
+                                  doctorMeta={docMeta}
+                                  onWriteReview={(a, meta) => {
+                                    setReviewActionError(null);
+                                    setReviewModalState({
+                                      mode: 'write',
+                                      appointment: a,
+                                      review: null,
+                                      doctorMeta: meta,
+                                    });
+                                  }}
+                                  onViewReview={(rev, a, meta) => {
+                                    setReviewActionError(null);
+                                    setReviewModalState({
+                                      mode: 'view',
+                                      appointment: a,
+                                      review: rev,
+                                      doctorMeta: meta,
+                                    });
+                                  }}
+                                  onEditReview={(rev, a, meta) => {
+                                    setReviewActionError(null);
+                                    setReviewModalState({
+                                      mode: 'edit',
+                                      appointment: a,
+                                      review: rev,
+                                      doctorMeta: meta,
+                                    });
+                                  }}
+                                  onDeleteReview={(rev, a, meta) => {
+                                    setReviewActionError(null);
+                                    setReviewModalState({
+                                      mode: 'delete',
+                                      appointment: a,
+                                      review: rev,
+                                      doctorMeta: meta,
+                                    });
+                                  }}
+                                />
+                              </div>
+                            );
+                          })()}
                         </td>
                       </tr>
                     ))}
@@ -1198,6 +1751,126 @@ export default function PatientDashboard() {
             </>
           )}
         </div>
+
+        {/* My Payment History */}
+        <div className="card">
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '1.25rem' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
+              <div className="stat-icon-wrapper" style={{ width: '40px', height: '40px', backgroundColor: 'var(--primary-50)', color: 'var(--primary-700)' }}>
+                <CreditCard size={22} />
+              </div>
+              <div>
+                <h2 style={{ fontSize: '1.25rem', fontWeight: 700, color: 'var(--slate-900)' }}>
+                  Payment Transaction History
+                </h2>
+                <p style={{ fontSize: '0.8125rem', color: 'var(--slate-500)' }}>
+                  Your Razorpay consultation payments, appointment confirmations, and refunds
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              className="btn btn-secondary btn-sm"
+              onClick={fetchPaymentHistory}
+              disabled={loadingPayments}
+              style={{ display: 'flex', alignItems: 'center', gap: '0.375rem' }}
+            >
+              <RefreshCw size={14} className={loadingPayments ? 'spin' : ''} /> Refresh
+            </button>
+          </div>
+
+          {loadingPayments ? (
+            <p style={{ color: 'var(--slate-500)' }}>Loading payment transactions...</p>
+          ) : paymentsError ? (
+            <div className="alert alert-error" style={{ margin: 0 }}>
+              <AlertCircle size={18} style={{ flexShrink: 0 }} />
+              <div>{paymentsError}</div>
+            </div>
+          ) : payments.length === 0 ? (
+            <div className="placeholder-box" style={{ minHeight: '130px' }}>
+              <div className="placeholder-icon">
+                <CreditCard size={24} />
+              </div>
+              <div className="placeholder-title">No Payment Transactions Yet</div>
+              <p className="placeholder-text">
+                Completed and attempted consultation payments will appear here.
+              </p>
+            </div>
+          ) : (
+            <div className="table-container">
+              <table className="data-table">
+                <thead>
+                  <tr>
+                    <th>Reference</th>
+                    <th>Hospital &amp; Doctor</th>
+                    <th>Appointment Date</th>
+                    <th>Amount</th>
+                    <th>Payment Date</th>
+                    <th>Payment Status</th>
+                    <th>Booking / Refund</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {payments.map((tx) => (
+                    <tr key={tx.paymentId}>
+                      <td>
+                        <div className="code-chip" style={{ fontSize: '0.75rem' }}>
+                          {tx.razorpayPaymentId || tx.razorpayOrderId || tx.paymentId?.slice(-10)}
+                        </div>
+                      </td>
+                      <td>
+                        <div style={{ fontWeight: 600, color: 'var(--slate-900)' }}>
+                          {tx.hospitalName || tx.hospitalId}
+                        </div>
+                        <div style={{ fontSize: '0.8125rem', color: 'var(--slate-500)' }}>
+                          {tx.doctorName || tx.doctorId}
+                        </div>
+                      </td>
+                      <td>
+                        {tx.appointmentDate
+                          ? new Date(tx.appointmentDate).toLocaleString()
+                          : '—'}
+                      </td>
+                      <td style={{ fontWeight: 700, color: 'var(--slate-900)' }}>
+                        {formatINR(tx.amount)}
+                      </td>
+                      <td style={{ fontSize: '0.8125rem', color: 'var(--slate-600)' }}>
+                        {tx.paidAt
+                          ? new Date(tx.paidAt).toLocaleString()
+                          : new Date(tx.createdAt).toLocaleString()}
+                      </td>
+                      <td>
+                        <span
+                          className={`badge ${
+                            tx.status === 'captured'
+                              ? 'status-confirmed'
+                              : tx.status === 'failed' || tx.status === 'expired'
+                              ? 'status-cancelled'
+                              : 'status-pending'
+                          }`}
+                        >
+                          {tx.status}
+                        </span>
+                      </td>
+                      <td>
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
+                          <span style={{ fontSize: '0.8125rem', fontWeight: 600, color: 'var(--slate-700)' }}>
+                            {tx.bookingStatus}
+                          </span>
+                          {tx.refundStatus && tx.refundStatus !== 'none' && (
+                            <span style={{ fontSize: '0.75rem', color: 'var(--info-700)' }}>
+                              Refund: {tx.refundStatus}
+                            </span>
+                          )}
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
       </main>
 
       {/* 5-Minute Slot Hold Booking Modal */}
@@ -1215,6 +1888,7 @@ export default function PatientDashboard() {
           patient={user}
           doctor={selectedDoctor}
           hospital={selectedHospital}
+          initialDependent={preselectedDependent}
           onConfirmed={handleBookingConfirmed}
           onExpired={() => {
             if (selectedDoctor?.doctorId) {
@@ -1235,6 +1909,104 @@ export default function PatientDashboard() {
           user={user}
           token={accessToken}
         />
+      )}
+
+      {reschedulingAppointment && (
+        <RescheduleModal
+          isOpen={!!reschedulingAppointment}
+          appointment={reschedulingAppointment}
+          onClose={() => setReschedulingAppointment(null)}
+          onRescheduled={() => {
+            setBookingSuccess('Appointment rescheduled successfully.');
+            fetchAppointments();
+          }}
+        />
+      )}
+
+      {/* Patient Appointment History Review Modals */}
+      {reviewModalState?.mode === 'write' && (
+        <ReviewModal
+          isOpen
+          onClose={closeReviewModal}
+          onMaybeLater={closeReviewModal}
+          onSubmit={handleWriteReviewSubmit}
+          doctorName={reviewModalState.doctorMeta?.doctorName || 'Doctor'}
+          specialization={reviewModalState.doctorMeta?.specialization || 'Consultation'}
+          hospitalName={reviewModalState.doctorMeta?.hospitalName || 'MediLink Hospital'}
+          consultationDate={
+            reviewModalState.appointment?.completedAt || reviewModalState.appointment?.date
+          }
+          isCaregiverReview={reviewModalState.appointment?.patientType === 'DEPENDENT'}
+          isSubmitting={reviewActionSubmitting}
+          error={reviewActionError}
+        />
+      )}
+
+      <ViewReviewModal
+        isOpen={reviewModalState?.mode === 'view'}
+        onClose={closeReviewModal}
+        review={reviewModalState?.review}
+        doctorMeta={reviewModalState?.doctorMeta}
+        appointment={reviewModalState?.appointment}
+      />
+
+      <EditReviewModal
+        isOpen={reviewModalState?.mode === 'edit'}
+        onClose={closeReviewModal}
+        review={reviewModalState?.review}
+        doctorMeta={reviewModalState?.doctorMeta}
+        onSubmit={handleEditReviewSubmit}
+        isSubmitting={reviewActionSubmitting}
+        error={reviewActionError}
+      />
+
+      <DeleteReviewModal
+        isOpen={reviewModalState?.mode === 'delete'}
+        onClose={closeReviewModal}
+        onConfirm={handleDeleteReviewConfirm}
+        review={reviewModalState?.review}
+        doctorMeta={reviewModalState?.doctorMeta}
+        isDeleting={reviewActionSubmitting}
+        error={reviewActionError}
+      />
+
+      {reviewSuccessNotice && (
+        <div
+          role="status"
+          aria-live="polite"
+          style={{
+            position: 'fixed',
+            bottom: '1.25rem',
+            left: '1.25rem',
+            zIndex: 1100,
+            background: '#065f46',
+            color: '#ffffff',
+            padding: '0.8rem 1rem',
+            borderRadius: '12px',
+            boxShadow: '0 10px 25px rgba(6, 78, 59, 0.25)',
+            display: 'flex',
+            alignItems: 'center',
+            gap: '0.65rem',
+            fontSize: '0.875rem',
+            fontWeight: 600,
+          }}
+        >
+          <span>{reviewSuccessNotice}</span>
+          <button
+            type="button"
+            onClick={() => setReviewSuccessNotice(null)}
+            style={{
+              background: 'transparent',
+              border: 0,
+              color: '#d1fae5',
+              cursor: 'pointer',
+              fontWeight: 700,
+            }}
+            aria-label="Dismiss notice"
+          >
+            ×
+          </button>
+        </div>
       )}
     </div>
   );

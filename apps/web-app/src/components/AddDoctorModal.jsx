@@ -1,10 +1,12 @@
 import React, { useState } from 'react';
+import { useAuth } from '../context/AuthContext';
 import { UserPlus, X, Key, Check, Copy, AlertTriangle, AlertCircle, RefreshCw } from 'lucide-react';
 
 const AUTH_API_URL = import.meta.env.VITE_AUTH_API_URL || 'http://localhost:5001';
 const HOSPITAL_API_URL = import.meta.env.VITE_HOSPITAL_API_URL || 'http://localhost:5002';
 
 export default function AddDoctorModal({ isOpen, onClose, hospital, onDoctorAdded }) {
+  const { accessToken } = useAuth() || {};
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -107,7 +109,10 @@ export default function AddDoctorModal({ isOpen, onClose, hospital, onDoctorAdde
     try {
       const hospRes = await fetch(`${HOSPITAL_API_URL}/api/hospitals/${hospital._id}/doctors`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {}),
+        },
         body: JSON.stringify({
           doctorId: createdDoctorId,
           name: name.trim(),
@@ -157,7 +162,10 @@ export default function AddDoctorModal({ isOpen, onClose, hospital, onDoctorAdde
     try {
       const hospRes = await fetch(`${HOSPITAL_API_URL}/api/hospitals/${hospital._id}/doctors`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {}),
+        },
         body: JSON.stringify({
           doctorId: partialFailure.doctorId,
           name: partialFailure.name,

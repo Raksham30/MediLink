@@ -30,9 +30,11 @@ const Appointment = require('../src/models/Appointment');
 const SlotHold = require('../src/models/SlotHold');
 const Notification = require('../src/models/Notification');
 const notificationService = require('../src/services/notificationService');
+const hospitalClient = require('../src/services/hospitalClient');
 
 let server;
 let baseUrl;
+const originalResolvePricing = hospitalClient.resolveDoctorPricing;
 
 const JWT_SECRET =
   process.env.JWT_SECRET ||
@@ -56,6 +58,18 @@ const createToken = (userId, role) => {
 };
 
 before(async () => {
+  hospitalClient.resolveDoctorPricing = async ({ hospitalId, categoryId, doctorId }) => ({
+    hospitalId,
+    hospitalName: 'Notif Test Hospital',
+    categoryName: categoryId || 'Cardiology',
+    doctorId,
+    doctorName: 'Dr. Notif',
+    specialization: categoryId || 'Cardiology',
+    amount: 0,
+    currency: 'INR',
+    feeSource: 'hospital',
+  });
+
   const mongoUri = process.env.MONGO_URI || 'mongodb://localhost:27017/appointment-db';
   if (mongoose.connection.readyState === 0) {
     await mongoose.connect(mongoUri);
@@ -75,6 +89,7 @@ before(async () => {
 });
 
 after(async () => {
+  hospitalClient.resolveDoctorPricing = originalResolvePricing;
   try {
     const testIds = [
       TEST_DOCTOR_NOTIF_1,
@@ -109,12 +124,15 @@ describe('Notifications & Appointment Reminders Module', () => {
   let emmaBookingNotificationId;
 
   test('1. Hold Isolation: slot hold does NOT generate booking notifications', async () => {
+    const emmaToken = createToken(TEST_PATIENT_EMMA, 'patient');
     // 1. Emma holds a slot
     const holdRes = await fetch(`${baseUrl}/api/appointments/slots/hold`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${emmaToken}`,
+      },
       body: JSON.stringify({
-        patientId: TEST_PATIENT_EMMA,
         doctorId: TEST_DOCTOR_NOTIF_1,
         hospitalId: TEST_HOSPITAL_ID,
         date: TEST_SLOT_1,
@@ -133,12 +151,15 @@ describe('Notifications & Appointment Reminders Module', () => {
   });
 
   test('2. Booking Confirmation & Doctor Alert: booking creates notifications for patient and doctor', async () => {
+    const emmaToken = createToken(TEST_PATIENT_EMMA, 'patient');
     // Confirm booking for Emma
     const bookRes = await fetch(`${baseUrl}/api/appointments`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${emmaToken}`,
+      },
       body: JSON.stringify({
-        patientId: TEST_PATIENT_EMMA,
         patientName: 'Emma Watson',
         issueDescription: 'Routine cardiac checkup',
         doctorId: TEST_DOCTOR_NOTIF_1,
@@ -242,12 +263,15 @@ describe('Notifications & Appointment Reminders Module', () => {
   });
 
   test('5. Cancellation by Doctor: notifies Patient with exact cancellation reason', async () => {
+    const liamToken = createToken(TEST_PATIENT_LIAM, 'patient');
     // 1. Create a fresh appointment for Liam with Doctor 2
     const bookRes = await fetch(`${baseUrl}/api/appointments`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${liamToken}`,
+      },
       body: JSON.stringify({
-        patientId: TEST_PATIENT_LIAM,
         patientName: 'Liam Neeson',
         issueDescription: 'Orthopedic consultation',
         doctorId: TEST_DOCTOR_NOTIF_2,
@@ -319,9 +343,13 @@ describe('Notifications & Appointment Reminders Module', () => {
     });
 
     // Run reminder processor for 24-hour window
+    const adminToken = createToken('admin-notif-1', 'admin');
     const scanRes = await fetch(`${baseUrl}/api/notifications/reminders/process`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${adminToken}`,
+      },
       body: JSON.stringify({ windowHours: 24, referenceTime: now.toISOString() }),
     });
 
@@ -347,7 +375,10 @@ describe('Notifications & Appointment Reminders Module', () => {
     // 3. Retry scan — verify duplicate reminders are skipped
     const retryRes = await fetch(`${baseUrl}/api/notifications/reminders/process`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${adminToken}`,
+      },
       body: JSON.stringify({ windowHours: 24, referenceTime: now.toISOString() }),
     });
     const retryData = await retryRes.json();
@@ -362,11 +393,14 @@ describe('Notifications & Appointment Reminders Module', () => {
     };
 
     try {
+      const emmaToken = createToken(TEST_PATIENT_EMMA, 'patient');
       const bookRes = await fetch(`${baseUrl}/api/appointments`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${emmaToken}`,
+        },
         body: JSON.stringify({
-          patientId: TEST_PATIENT_EMMA,
           patientName: 'Emma Resilience Test',
           doctorId: TEST_DOCTOR_NOTIF_2,
           hospitalId: TEST_HOSPITAL_ID,
@@ -391,8 +425,13 @@ describe('Notifications & Appointment Reminders Module', () => {
   });
 
   test('8. Notifications API: retrieval, unread count, and mark-as-read endpoints', async () => {
+    const emmaToken = createToken(TEST_PATIENT_EMMA, 'patient');
+    const authHeaders = { Authorization: `Bearer ${emmaToken}` };
+
     // 1. Fetch notifications for Emma
-    const getRes = await fetch(`${baseUrl}/api/notifications/recipient/${TEST_PATIENT_EMMA}`);
+    const getRes = await fetch(`${baseUrl}/api/notifications/recipient/${TEST_PATIENT_EMMA}`, {
+      headers: authHeaders,
+    });
     assert.equal(getRes.status, 200);
     const getData = await getRes.json();
     assert.equal(getData.success, true);
@@ -402,6 +441,7 @@ describe('Notifications & Appointment Reminders Module', () => {
     // 2. Mark single notification as read
     const patchRes = await fetch(`${baseUrl}/api/notifications/${emmaBookingNotificationId}/read`, {
       method: 'PATCH',
+      headers: authHeaders,
     });
     assert.equal(patchRes.status, 200);
     const patchData = await patchRes.json();
@@ -411,20 +451,23 @@ describe('Notifications & Appointment Reminders Module', () => {
     // 3. Mark all as read
     const markAllRes = await fetch(
       `${baseUrl}/api/notifications/recipient/${TEST_PATIENT_EMMA}/read-all`,
-      { method: 'PATCH' }
+      { method: 'PATCH', headers: authHeaders }
     );
     assert.equal(markAllRes.status, 200);
     const markAllData = await markAllRes.json();
     assert.equal(markAllData.success, true);
 
     // 4. Verify unread count is now 0
-    const verifyRes = await fetch(`${baseUrl}/api/notifications/recipient/${TEST_PATIENT_EMMA}`);
+    const verifyRes = await fetch(`${baseUrl}/api/notifications/recipient/${TEST_PATIENT_EMMA}`, {
+      headers: authHeaders,
+    });
     const verifyData = await verifyRes.json();
     assert.equal(verifyData.unreadCount, 0);
 
     // 5. Appointment audit endpoint
     const auditRes = await fetch(
-      `${baseUrl}/api/notifications/appointment/${createdAppointmentId}`
+      `${baseUrl}/api/notifications/appointment/${createdAppointmentId}`,
+      { headers: authHeaders }
     );
     assert.equal(auditRes.status, 200);
     const auditData = await auditRes.json();

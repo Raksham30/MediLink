@@ -1,0 +1,5309 @@
+{
+  "version": "medilink-geo-v1",
+  "source": {
+    "name": "GeoNames India (IN.txt)",
+    "url": "https://download.geonames.org/export/dump/IN.zip",
+    "license": "Creative Commons Attribution 4.0 License (CC BY 4.0)",
+    "attribution": "Data © GeoNames (https://www.geonames.org), licensed under CC BY 4.0",
+    "extractedAt": "2026-12-08"
+  },
+  "states": [
+    {
+      "stateCode": "PB",
+      "name": "Punjab",
+      "type": "state",
+      "targetHospitalCount": 35,
+      "cities": [
+        {
+          "cityId": "ludhiana",
+          "name": "Ludhiana",
+          "aliases": [],
+          "lat": 30.91204,
+          "lng": 75.85379,
+          "geonameId": 1264728,
+          "targetHospitalCount": 8,
+          "localities": [
+            {
+              "name": "Kumhār Mandi",
+              "lat": 30.90492,
+              "lng": 75.8372,
+              "pincode": "",
+              "geonameId": 10261572
+            },
+            {
+              "name": "Gil",
+              "lat": 30.84692,
+              "lng": 75.86362,
+              "pincode": "",
+              "geonameId": 10261622
+            },
+            {
+              "name": "Phillaur",
+              "lat": 31.01887,
+              "lng": 75.79111,
+              "pincode": "",
+              "geonameId": 1259775
+            },
+            {
+              "name": "Sānehwāl",
+              "lat": 30.84134,
+              "lng": 75.98547,
+              "pincode": "",
+              "geonameId": 10261694
+            },
+            {
+              "name": "Bhamiān Kalān",
+              "lat": 30.91911,
+              "lng": 75.94233,
+              "pincode": "",
+              "geonameId": 10261640
+            },
+            {
+              "name": "Tharīke",
+              "lat": 30.86669,
+              "lng": 75.78163,
+              "pincode": "",
+              "geonameId": 10261579
+            },
+            {
+              "name": "Bhattiān",
+              "lat": 30.961,
+              "lng": 75.82886,
+              "pincode": "",
+              "geonameId": 10261557
+            },
+            {
+              "name": "Pratāp Singhwāla",
+              "lat": 30.92824,
+              "lng": 75.7786,
+              "pincode": "",
+              "geonameId": 10261563
+            },
+            {
+              "name": "Baddowāl",
+              "lat": 30.86113,
+              "lng": 75.7469,
+              "pincode": "",
+              "geonameId": 10256415
+            },
+            {
+              "name": "Jodhan",
+              "lat": 30.79616,
+              "lng": 75.75584,
+              "pincode": "",
+              "geonameId": 10261593
+            },
+            {
+              "name": "Nagar",
+              "lat": 31.04228,
+              "lng": 75.83742,
+              "pincode": "",
+              "geonameId": 7645179
+            },
+            {
+              "name": "Thalla",
+              "lat": 31.05309,
+              "lng": 75.86285,
+              "pincode": "",
+              "geonameId": 10713712
+            }
+          ]
+        },
+        {
+          "cityId": "amritsar",
+          "name": "Amritsar",
+          "aliases": [],
+          "lat": 31.62234,
+          "lng": 74.87534,
+          "geonameId": 1278710,
+          "targetHospitalCount": 7,
+          "localities": [
+            {
+              "name": "Sharifpura",
+              "lat": 31.63113,
+              "lng": 74.88754,
+              "pincode": "",
+              "geonameId": 13494753
+            },
+            {
+              "name": "Jandiāla Gurū",
+              "lat": 31.56198,
+              "lng": 75.0277,
+              "pincode": "",
+              "geonameId": 1269267
+            },
+            {
+              "name": "Nangli",
+              "lat": 31.68633,
+              "lng": 74.88747,
+              "pincode": "",
+              "geonameId": 10926750
+            },
+            {
+              "name": "Majītha",
+              "lat": 31.75711,
+              "lng": 74.95891,
+              "pincode": "",
+              "geonameId": 1264241
+            },
+            {
+              "name": "Rāja Sānsi",
+              "lat": 31.72021,
+              "lng": 74.8008,
+              "pincode": "",
+              "geonameId": 1258903
+            },
+            {
+              "name": "Kathāniān",
+              "lat": 31.63728,
+              "lng": 74.75718,
+              "pincode": "",
+              "geonameId": 10926789
+            },
+            {
+              "name": "Nāg",
+              "lat": 31.73012,
+              "lng": 74.9423,
+              "pincode": "",
+              "geonameId": 10926723
+            },
+            {
+              "name": "Muhdal",
+              "lat": 31.68644,
+              "lng": 74.95124,
+              "pincode": "",
+              "geonameId": 10926753
+            },
+            {
+              "name": "Verka",
+              "lat": 31.66468,
+              "lng": 74.93627,
+              "pincode": "",
+              "geonameId": 1253233
+            },
+            {
+              "name": "Sohiān Kalān",
+              "lat": 31.74442,
+              "lng": 74.91627,
+              "pincode": "",
+              "geonameId": 1255871
+            },
+            {
+              "name": "Nūruddīn",
+              "lat": 31.47194,
+              "lng": 74.87237,
+              "pincode": "",
+              "geonameId": 1261117
+            },
+            {
+              "name": "Kasel",
+              "lat": 31.53812,
+              "lng": 74.74644,
+              "pincode": "",
+              "geonameId": 1267591
+            }
+          ]
+        },
+        {
+          "cityId": "jalandhar",
+          "name": "Jalandhar",
+          "aliases": [
+            "Jullundur"
+          ],
+          "lat": 31.32556,
+          "lng": 75.57917,
+          "geonameId": 1268782,
+          "targetHospitalCount": 6,
+          "localities": [
+            {
+              "name": "Jallandhar",
+              "lat": 31.31104,
+              "lng": 75.60427,
+              "pincode": "",
+              "geonameId": 10238059
+            },
+            {
+              "name": "Jalandhar Cantonment",
+              "lat": 31.29421,
+              "lng": 75.61974,
+              "pincode": "",
+              "geonameId": 8541484
+            },
+            {
+              "name": "Kartārpur",
+              "lat": 31.44268,
+              "lng": 75.49847,
+              "pincode": "",
+              "geonameId": 1267669
+            },
+            {
+              "name": "Adampur",
+              "lat": 31.43224,
+              "lng": 75.71484,
+              "pincode": "",
+              "geonameId": 1462733
+            },
+            {
+              "name": "Sufipind",
+              "lat": 31.27748,
+              "lng": 75.63883,
+              "pincode": "",
+              "geonameId": 13494594
+            },
+            {
+              "name": "Alāwalpur",
+              "lat": 31.43161,
+              "lng": 75.65614,
+              "pincode": "",
+              "geonameId": 1279050
+            },
+            {
+              "name": "Sarai Khas",
+              "lat": 31.40898,
+              "lng": 75.51124,
+              "pincode": "",
+              "geonameId": 13494592
+            },
+            {
+              "name": "Dhin",
+              "lat": 31.2659,
+              "lng": 75.60921,
+              "pincode": "",
+              "geonameId": 13494591
+            },
+            {
+              "name": "Khambra on Nakodar Road",
+              "lat": 31.27368,
+              "lng": 75.55749,
+              "pincode": "",
+              "geonameId": 13494590
+            },
+            {
+              "name": "Samrai",
+              "lat": 31.1788,
+              "lng": 75.63233,
+              "pincode": "",
+              "geonameId": 10713156
+            },
+            {
+              "name": "Sansarpur",
+              "lat": 31.26923,
+              "lng": 75.61995,
+              "pincode": "",
+              "geonameId": 13494589
+            },
+            {
+              "name": "Raipur Rasulpur",
+              "lat": 31.40155,
+              "lng": 75.59434,
+              "pincode": "",
+              "geonameId": 13494588
+            }
+          ]
+        },
+        {
+          "cityId": "patiala",
+          "name": "Patiala",
+          "aliases": [],
+          "lat": 30.33625,
+          "lng": 76.3922,
+          "geonameId": 1260107,
+          "targetHospitalCount": 5,
+          "localities": [
+            {
+              "name": "Badūngarh",
+              "lat": 30.33595,
+              "lng": 76.37169,
+              "pincode": "",
+              "geonameId": 10434641
+            },
+            {
+              "name": "Lehal Colony",
+              "lat": 30.35121,
+              "lng": 76.37916,
+              "pincode": "",
+              "geonameId": 10434642
+            },
+            {
+              "name": "Moti Bagh",
+              "lat": 30.30472,
+              "lng": 76.39308,
+              "pincode": "",
+              "geonameId": 10434682
+            },
+            {
+              "name": "Chūhar Mājri",
+              "lat": 30.31802,
+              "lng": 76.39409,
+              "pincode": "",
+              "geonameId": 10434699
+            },
+            {
+              "name": "Naya Moti Bāgh",
+              "lat": 30.31923,
+              "lng": 76.38799,
+              "pincode": "",
+              "geonameId": 10434700
+            },
+            {
+              "name": "Bāra Dari",
+              "lat": 30.33967,
+              "lng": 76.3872,
+              "pincode": "",
+              "geonameId": 10434702
+            },
+            {
+              "name": "Dukhniwāran",
+              "lat": 30.34864,
+              "lng": 76.39784,
+              "pincode": "",
+              "geonameId": 10434703
+            },
+            {
+              "name": "Ābchālnagar",
+              "lat": 30.35108,
+              "lng": 76.39982,
+              "pincode": "",
+              "geonameId": 10434704
+            },
+            {
+              "name": "Rasūlpur Saidan",
+              "lat": 30.35484,
+              "lng": 76.41325,
+              "pincode": "",
+              "geonameId": 10434705
+            },
+            {
+              "name": "Tirpari Township",
+              "lat": 30.35899,
+              "lng": 76.39095,
+              "pincode": "",
+              "geonameId": 10434722
+            },
+            {
+              "name": "Sanaur",
+              "lat": 30.30182,
+              "lng": 76.45786,
+              "pincode": "",
+              "geonameId": 1257482
+            },
+            {
+              "name": "Rurki",
+              "lat": 30.36953,
+              "lng": 76.47415,
+              "pincode": "",
+              "geonameId": 10434734
+            }
+          ]
+        },
+        {
+          "cityId": "mohali",
+          "name": "Mohali",
+          "aliases": [
+            "SAS Nagar",
+            "S.A.S. Nagar",
+            "Sahibzada Ajit Singh Nagar"
+          ],
+          "lat": 30.67995,
+          "lng": 76.72211,
+          "geonameId": 6992326,
+          "targetHospitalCount": 4,
+          "localities": [
+            {
+              "name": "Pānīpat",
+              "lat": 30.74334,
+              "lng": 76.6496,
+              "pincode": "",
+              "geonameId": 10733986
+            },
+            {
+              "name": "Sarāi",
+              "lat": 30.7484,
+              "lng": 76.64196,
+              "pincode": "",
+              "geonameId": 10733987
+            },
+            {
+              "name": "Zerakpur",
+              "lat": 30.65622,
+              "lng": 76.82093,
+              "pincode": "",
+              "geonameId": 6989891
+            },
+            {
+              "name": "Kharar",
+              "lat": 30.74632,
+              "lng": 76.64689,
+              "pincode": "",
+              "geonameId": 1266960
+            },
+            {
+              "name": "Naya Gaon",
+              "lat": 30.77515,
+              "lng": 76.79308,
+              "pincode": "",
+              "geonameId": 13494597
+            },
+            {
+              "name": "Basi",
+              "lat": 30.58813,
+              "lng": 76.84498,
+              "pincode": "",
+              "geonameId": 1276765
+            },
+            {
+              "name": "Banūr",
+              "lat": 30.55407,
+              "lng": 76.71948,
+              "pincode": "",
+              "geonameId": 1277200
+            },
+            {
+              "name": "Balaungi",
+              "lat": 30.73058,
+              "lng": 76.69368,
+              "pincode": "",
+              "geonameId": 10733995
+            },
+            {
+              "name": "Bhankarpur",
+              "lat": 30.60616,
+              "lng": 76.83631,
+              "pincode": "",
+              "geonameId": 6989990
+            },
+            {
+              "name": "Sohāna",
+              "lat": 30.68871,
+              "lng": 76.70659,
+              "pincode": "",
+              "geonameId": 1255878
+            },
+            {
+              "name": "Mulānpur",
+              "lat": 30.79997,
+              "lng": 76.74358,
+              "pincode": "",
+              "geonameId": 10435845
+            },
+            {
+              "name": "Mīrpur",
+              "lat": 30.6119,
+              "lng": 76.85331,
+              "pincode": "",
+              "geonameId": 6989988
+            }
+          ]
+        },
+        {
+          "cityId": "bathinda",
+          "name": "Bathinda",
+          "aliases": [
+            "Bhatinda"
+          ],
+          "lat": 30.20747,
+          "lng": 74.93893,
+          "geonameId": 1276070,
+          "targetHospitalCount": 3,
+          "localities": [
+            {
+              "name": "Mahna",
+              "lat": 30.22798,
+              "lng": 74.99365,
+              "pincode": "",
+              "geonameId": 10249538
+            },
+            {
+              "name": "Goniāna Mandi",
+              "lat": 30.31679,
+              "lng": 74.91254,
+              "pincode": "",
+              "geonameId": 10303818
+            },
+            {
+              "name": "Bhucho Mandi",
+              "lat": 30.21287,
+              "lng": 75.09688,
+              "pincode": "",
+              "geonameId": 10252936
+            },
+            {
+              "name": "Kot Fatah",
+              "lat": 30.11316,
+              "lng": 75.0867,
+              "pincode": "",
+              "geonameId": 1266008
+            },
+            {
+              "name": "Bhisiyāna",
+              "lat": 30.28089,
+              "lng": 74.77208,
+              "pincode": "",
+              "geonameId": 10303836
+            },
+            {
+              "name": "Sangat Kalān",
+              "lat": 30.08344,
+              "lng": 74.84126,
+              "pincode": "",
+              "geonameId": 10249493
+            },
+            {
+              "name": "Nahiānwāla",
+              "lat": 30.30841,
+              "lng": 74.90981,
+              "pincode": "",
+              "geonameId": 1262143
+            },
+            {
+              "name": "Maihma Sawāi",
+              "lat": 30.3201,
+              "lng": 74.83488,
+              "pincode": "",
+              "geonameId": 1264316
+            },
+            {
+              "name": "Balluāna",
+              "lat": 30.22304,
+              "lng": 74.78547,
+              "pincode": "",
+              "geonameId": 10249479
+            },
+            {
+              "name": "Shergarh",
+              "lat": 30.07995,
+              "lng": 74.9446,
+              "pincode": "",
+              "geonameId": 10249480
+            },
+            {
+              "name": "Chuggha Khurd",
+              "lat": 30.19797,
+              "lng": 74.8165,
+              "pincode": "",
+              "geonameId": 10249481
+            },
+            {
+              "name": "Chuggha Kalān",
+              "lat": 30.19,
+              "lng": 74.77852,
+              "pincode": "",
+              "geonameId": 10249482
+            }
+          ]
+        },
+        {
+          "cityId": "muktsar",
+          "name": "Sri Muktsar Sahib",
+          "aliases": [
+            "Muktsar"
+          ],
+          "lat": 30.47426,
+          "lng": 74.5166,
+          "geonameId": 1262578,
+          "targetHospitalCount": 2,
+          "localities": [
+            {
+              "name": "Baruwāli",
+              "lat": 30.53785,
+              "lng": 74.65381,
+              "pincode": "",
+              "geonameId": 10017352
+            },
+            {
+              "name": "Sotha",
+              "lat": 30.38242,
+              "lng": 74.55477,
+              "pincode": "",
+              "geonameId": 1255696
+            },
+            {
+              "name": "Rupāna",
+              "lat": 30.40699,
+              "lng": 74.52764,
+              "pincode": "",
+              "geonameId": 1257968
+            },
+            {
+              "name": "Ladhūwāla",
+              "lat": 30.53442,
+              "lng": 74.38211,
+              "pincode": "",
+              "geonameId": 1265333
+            },
+            {
+              "name": "Kāoni",
+              "lat": 30.40081,
+              "lng": 74.66616,
+              "pincode": "",
+              "geonameId": 1267943
+            },
+            {
+              "name": "Doda",
+              "lat": 30.38515,
+              "lng": 74.64203,
+              "pincode": "",
+              "geonameId": 1272477
+            },
+            {
+              "name": "Chak Sohelewāla",
+              "lat": 30.51624,
+              "lng": 74.3641,
+              "pincode": "",
+              "geonameId": 1274883
+            },
+            {
+              "name": "Chak Mahān Bhadar",
+              "lat": 30.4084,
+              "lng": 74.43398,
+              "pincode": "",
+              "geonameId": 1274895
+            },
+            {
+              "name": "Bura Gūjar",
+              "lat": 30.53017,
+              "lng": 74.53308,
+              "pincode": "",
+              "geonameId": 1275085
+            },
+            {
+              "name": "Chak Jānisar",
+              "lat": 30.49553,
+              "lng": 74.3427,
+              "pincode": "",
+              "geonameId": 10016397
+            },
+            {
+              "name": "Janisar",
+              "lat": 30.49501,
+              "lng": 74.36154,
+              "pincode": "",
+              "geonameId": 10016398
+            },
+            {
+              "name": "Rāmgarh",
+              "lat": 30.49098,
+              "lng": 74.396,
+              "pincode": "",
+              "geonameId": 10016399
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "stateCode": "CH",
+      "name": "Chandigarh",
+      "type": "ut",
+      "targetHospitalCount": 15,
+      "cities": [
+        {
+          "cityId": "chandigarh",
+          "name": "Chandigarh",
+          "aliases": [
+            "City Beautiful"
+          ],
+          "lat": 30.73629,
+          "lng": 76.7884,
+          "geonameId": 1274746,
+          "targetHospitalCount": 15,
+          "localities": [
+            {
+              "name": "Dariya",
+              "lat": 30.69864,
+              "lng": 76.81759,
+              "pincode": "",
+              "geonameId": 6989785
+            },
+            {
+              "name": "Mauli Jagran",
+              "lat": 30.69195,
+              "lng": 76.82592,
+              "pincode": "",
+              "geonameId": 13156935
+            },
+            {
+              "name": "Behlana",
+              "lat": 30.67813,
+              "lng": 76.8006,
+              "pincode": "",
+              "geonameId": 13156934
+            },
+            {
+              "name": "Khuda Alisher",
+              "lat": 30.77474,
+              "lng": 76.81176,
+              "pincode": "",
+              "geonameId": 13156933
+            },
+            {
+              "name": "Bijwāri Bakhta",
+              "lat": 30.74066,
+              "lng": 76.75042,
+              "pincode": "",
+              "geonameId": 6989771
+            },
+            {
+              "name": "Bajwāra",
+              "lat": 30.73276,
+              "lng": 76.76264,
+              "pincode": "",
+              "geonameId": 6989772
+            },
+            {
+              "name": "Atāwa",
+              "lat": 30.72748,
+              "lng": 76.75107,
+              "pincode": "",
+              "geonameId": 6989773
+            },
+            {
+              "name": "Fatehgarh",
+              "lat": 30.71974,
+              "lng": 76.76616,
+              "pincode": "",
+              "geonameId": 6989774
+            },
+            {
+              "name": "Atawa Choa",
+              "lat": 30.74247,
+              "lng": 76.76531,
+              "pincode": "",
+              "geonameId": 6989775
+            },
+            {
+              "name": "Gurūdwāra",
+              "lat": 30.7307,
+              "lng": 76.7894,
+              "pincode": "",
+              "geonameId": 6989776
+            },
+            {
+              "name": "Burail",
+              "lat": 30.70796,
+              "lng": 76.76205,
+              "pincode": "",
+              "geonameId": 6989777
+            },
+            {
+              "name": "Mārīwālā Town",
+              "lat": 30.71824,
+              "lng": 76.83089,
+              "pincode": "",
+              "geonameId": 6989782
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "stateCode": "HR",
+      "name": "Haryana",
+      "type": "state",
+      "targetHospitalCount": 25,
+      "cities": [
+        {
+          "cityId": "gurugram",
+          "name": "Gurugram",
+          "aliases": [
+            "Gurgaon"
+          ],
+          "lat": 28.4601,
+          "lng": 77.02635,
+          "geonameId": 1270642,
+          "targetHospitalCount": 8,
+          "localities": [
+            {
+              "name": "Mānesar",
+              "lat": 28.35311,
+              "lng": 76.94036,
+              "pincode": "",
+              "geonameId": 9915464
+            },
+            {
+              "name": "Bhundsi",
+              "lat": 28.35051,
+              "lng": 77.06144,
+              "pincode": "",
+              "geonameId": 1275793
+            },
+            {
+              "name": "Bādshāhpur",
+              "lat": 28.39317,
+              "lng": 77.04919,
+              "pincode": "",
+              "geonameId": 1277955
+            },
+            {
+              "name": "Garhi Harsāru",
+              "lat": 28.44515,
+              "lng": 76.93947,
+              "pincode": "",
+              "geonameId": 1271549
+            },
+            {
+              "name": "Khāndsa",
+              "lat": 28.4348,
+              "lng": 77.00337,
+              "pincode": "",
+              "geonameId": 1267034
+            },
+            {
+              "name": "Kāsan",
+              "lat": 28.35743,
+              "lng": 76.90257,
+              "pincode": "",
+              "geonameId": 1267621
+            },
+            {
+              "name": "Dhankot",
+              "lat": 28.4741,
+              "lng": 76.9593,
+              "pincode": "",
+              "geonameId": 1272942
+            },
+            {
+              "name": "Sadhu",
+              "lat": 28.44923,
+              "lng": 77.04448,
+              "pincode": "",
+              "geonameId": 9148991
+            },
+            {
+              "name": "Muhummadpur",
+              "lat": 28.44471,
+              "lng": 76.8491,
+              "pincode": "",
+              "geonameId": 9915370
+            },
+            {
+              "name": "Jhonjraula",
+              "lat": 28.48777,
+              "lng": 76.86184,
+              "pincode": "",
+              "geonameId": 9915375
+            },
+            {
+              "name": "Iqbālpur",
+              "lat": 28.4912,
+              "lng": 76.88552,
+              "pincode": "",
+              "geonameId": 9915376
+            },
+            {
+              "name": "Kāliāwās",
+              "lat": 28.48662,
+              "lng": 76.89073,
+              "pincode": "",
+              "geonameId": 9915377
+            }
+          ]
+        },
+        {
+          "cityId": "faridabad",
+          "name": "Faridabad",
+          "aliases": [],
+          "lat": 28.41124,
+          "lng": 77.31316,
+          "geonameId": 1271951,
+          "targetHospitalCount": 6,
+          "localities": [
+            {
+              "name": "Mājesar",
+              "lat": 28.36609,
+              "lng": 77.30917,
+              "pincode": "",
+              "geonameId": 10265873
+            },
+            {
+              "name": "Sāran",
+              "lat": 28.37051,
+              "lng": 77.28764,
+              "pincode": "",
+              "geonameId": 10265874
+            },
+            {
+              "name": "Farīdābad New Town",
+              "lat": 28.37448,
+              "lng": 77.32757,
+              "pincode": "",
+              "geonameId": 10265919
+            },
+            {
+              "name": "Ajraunda",
+              "lat": 28.3954,
+              "lng": 77.31725,
+              "pincode": "",
+              "geonameId": 10265920
+            },
+            {
+              "name": "Sīhi",
+              "lat": 28.35985,
+              "lng": 77.33588,
+              "pincode": "",
+              "geonameId": 10266053
+            },
+            {
+              "name": "Jaitpur",
+              "lat": 28.50647,
+              "lng": 77.32976,
+              "pincode": "",
+              "geonameId": 10265191
+            },
+            {
+              "name": "Tilpat",
+              "lat": 28.46513,
+              "lng": 77.33285,
+              "pincode": "",
+              "geonameId": 10265937
+            },
+            {
+              "name": "Pyāla",
+              "lat": 28.2663,
+              "lng": 77.31243,
+              "pincode": "",
+              "geonameId": 10265893
+            },
+            {
+              "name": "Manjhāoli",
+              "lat": 28.37119,
+              "lng": 77.47339,
+              "pincode": "",
+              "geonameId": 1263690
+            },
+            {
+              "name": "Indraprast",
+              "lat": 28.48333,
+              "lng": 77.3,
+              "pincode": "",
+              "geonameId": 1269734
+            },
+            {
+              "name": "Dhauj",
+              "lat": 28.34078,
+              "lng": 77.19412,
+              "pincode": "",
+              "geonameId": 1272808
+            },
+            {
+              "name": "Ballabgarh",
+              "lat": 28.33729,
+              "lng": 77.32633,
+              "pincode": "",
+              "geonameId": 1277558
+            }
+          ]
+        },
+        {
+          "cityId": "panchkula",
+          "name": "Panchkula",
+          "aliases": [],
+          "lat": 30.69461,
+          "lng": 76.8504,
+          "geonameId": 6690108,
+          "targetHospitalCount": 5,
+          "localities": [
+            {
+              "name": "Pinjaur",
+              "lat": 30.79873,
+              "lng": 76.91822,
+              "pincode": "",
+              "geonameId": 1259630
+            },
+            {
+              "name": "Mani Mājra",
+              "lat": 30.71397,
+              "lng": 76.83824,
+              "pincode": "",
+              "geonameId": 1263714
+            },
+            {
+              "name": "Chandīman",
+              "lat": 30.73171,
+              "lng": 76.89877,
+              "pincode": "",
+              "geonameId": 6989858
+            },
+            {
+              "name": "Bir Ghaghar",
+              "lat": 30.70903,
+              "lng": 76.88863,
+              "pincode": "",
+              "geonameId": 13157148
+            },
+            {
+              "name": "Rāmgarh",
+              "lat": 30.64866,
+              "lng": 76.88901,
+              "pincode": "",
+              "geonameId": 1258671
+            },
+            {
+              "name": "HMT Pinjore",
+              "lat": 30.78477,
+              "lng": 76.90924,
+              "pincode": "",
+              "geonameId": 13157147
+            },
+            {
+              "name": "Surajpur",
+              "lat": 30.7876,
+              "lng": 76.89987,
+              "pincode": "",
+              "geonameId": 1255379
+            },
+            {
+              "name": "Kūīwāli",
+              "lat": 30.66142,
+              "lng": 76.91685,
+              "pincode": "",
+              "geonameId": 1265775
+            },
+            {
+              "name": "Kakrāli",
+              "lat": 30.63759,
+              "lng": 76.87738,
+              "pincode": "",
+              "geonameId": 1267738
+            },
+            {
+              "name": "Bīla",
+              "lat": 30.6381,
+              "lng": 76.92976,
+              "pincode": "",
+              "geonameId": 1275651
+            },
+            {
+              "name": "Kishangarh",
+              "lat": 30.73432,
+              "lng": 76.82799,
+              "pincode": "",
+              "geonameId": 6989779
+            },
+            {
+              "name": "Bhagwānpura",
+              "lat": 30.73626,
+              "lng": 76.83159,
+              "pincode": "",
+              "geonameId": 6989780
+            }
+          ]
+        },
+        {
+          "cityId": "ambala",
+          "name": "Ambala",
+          "aliases": [],
+          "lat": 30.36099,
+          "lng": 76.79782,
+          "geonameId": 1278860,
+          "targetHospitalCount": 3,
+          "localities": [
+            {
+              "name": "Subhāsh Colony",
+              "lat": 30.33372,
+              "lng": 76.85094,
+              "pincode": "",
+              "geonameId": 10436830
+            },
+            {
+              "name": "Ry Quarters",
+              "lat": 30.33763,
+              "lng": 76.81875,
+              "pincode": "",
+              "geonameId": 10436831
+            },
+            {
+              "name": "Chhabīānu",
+              "lat": 30.34122,
+              "lng": 76.86416,
+              "pincode": "",
+              "geonameId": 10436832
+            },
+            {
+              "name": "Dalīpgarh",
+              "lat": 30.36248,
+              "lng": 76.87261,
+              "pincode": "",
+              "geonameId": 10436835
+            },
+            {
+              "name": "Ambala Sadar",
+              "lat": 30.33544,
+              "lng": 76.86265,
+              "pincode": "",
+              "geonameId": 13157160
+            },
+            {
+              "name": "Bablāi",
+              "lat": 30.35729,
+              "lng": 76.879,
+              "pincode": "",
+              "geonameId": 10436834
+            },
+            {
+              "name": "Kardhān",
+              "lat": 30.31768,
+              "lng": 76.86596,
+              "pincode": "",
+              "geonameId": 10436800
+            },
+            {
+              "name": "Jāndli",
+              "lat": 30.3571,
+              "lng": 76.79639,
+              "pincode": "",
+              "geonameId": 10436954
+            },
+            {
+              "name": "Nanhera",
+              "lat": 30.3192,
+              "lng": 76.84798,
+              "pincode": "",
+              "geonameId": 10436804
+            },
+            {
+              "name": "Tūndla",
+              "lat": 30.38042,
+              "lng": 76.85661,
+              "pincode": "",
+              "geonameId": 10436837
+            },
+            {
+              "name": "Kānwāla",
+              "lat": 30.34781,
+              "lng": 76.79448,
+              "pincode": "",
+              "geonameId": 10436748
+            },
+            {
+              "name": "Shāhpur",
+              "lat": 30.2993,
+              "lng": 76.84258,
+              "pincode": "",
+              "geonameId": 1256712
+            }
+          ]
+        },
+        {
+          "cityId": "karnal",
+          "name": "Karnal",
+          "aliases": [],
+          "lat": 29.69197,
+          "lng": 76.98448,
+          "geonameId": 1267708,
+          "targetHospitalCount": 3,
+          "localities": [
+            {
+              "name": "Gharaunda",
+              "lat": 29.53692,
+              "lng": 76.97142,
+              "pincode": "",
+              "geonameId": 1271363
+            },
+            {
+              "name": "Tirāwari",
+              "lat": 29.80147,
+              "lng": 76.92825,
+              "pincode": "",
+              "geonameId": 1254413
+            },
+            {
+              "name": "Nīlokheri",
+              "lat": 29.83671,
+              "lng": 76.93191,
+              "pincode": "",
+              "geonameId": 1261382
+            },
+            {
+              "name": "Ūncha Sawāna",
+              "lat": 29.62083,
+              "lng": 76.99944,
+              "pincode": "",
+              "geonameId": 1436717
+            },
+            {
+              "name": "Rambha",
+              "lat": 29.79361,
+              "lng": 76.98392,
+              "pincode": "",
+              "geonameId": 1258713
+            },
+            {
+              "name": "Kunjpura",
+              "lat": 29.71599,
+              "lng": 77.08116,
+              "pincode": "",
+              "geonameId": 1265587
+            },
+            {
+              "name": "Jundla",
+              "lat": 29.65019,
+              "lng": 76.87243,
+              "pincode": "",
+              "geonameId": 1268768
+            },
+            {
+              "name": "Ghogripur",
+              "lat": 29.64829,
+              "lng": 76.94483,
+              "pincode": "",
+              "geonameId": 1271281
+            },
+            {
+              "name": "Ghiar",
+              "lat": 29.78108,
+              "lng": 77.10815,
+              "pincode": "",
+              "geonameId": 1271298
+            },
+            {
+              "name": "Bidauli",
+              "lat": 29.58333,
+              "lng": 77.11667,
+              "pincode": "",
+              "geonameId": 1275735
+            },
+            {
+              "name": "Jāni",
+              "lat": 29.62049,
+              "lng": 76.8996,
+              "pincode": "",
+              "geonameId": 1436705
+            },
+            {
+              "name": "Budhanpurabād",
+              "lat": 29.59435,
+              "lng": 76.90669,
+              "pincode": "",
+              "geonameId": 1436706
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "stateCode": "DL",
+      "name": "Delhi",
+      "type": "ut",
+      "targetHospitalCount": 25,
+      "cities": [
+        {
+          "cityId": "new-delhi",
+          "name": "New Delhi",
+          "aliases": [
+            "Delhi NCR"
+          ],
+          "lat": 28.62137,
+          "lng": 77.2148,
+          "geonameId": 1261481,
+          "targetHospitalCount": 15,
+          "localities": [
+            {
+              "name": "Karol Bāgh",
+              "lat": 28.65136,
+              "lng": 77.19072,
+              "pincode": "",
+              "geonameId": 1267696
+            },
+            {
+              "name": "Karāwalnagar",
+              "lat": 28.72712,
+              "lng": 77.27047,
+              "pincode": "",
+              "geonameId": 10265057
+            },
+            {
+              "name": "Mustafābād",
+              "lat": 28.71974,
+              "lng": 77.26781,
+              "pincode": "",
+              "geonameId": 10265061
+            },
+            {
+              "name": "Gokalpur",
+              "lat": 28.7029,
+              "lng": 77.28961,
+              "pincode": "",
+              "geonameId": 10265070
+            },
+            {
+              "name": "Jāfarābād",
+              "lat": 28.67873,
+              "lng": 77.27116,
+              "pincode": "",
+              "geonameId": 10265094
+            },
+            {
+              "name": "Bābarpur",
+              "lat": 28.68747,
+              "lng": 77.28558,
+              "pincode": "",
+              "geonameId": 10265086
+            },
+            {
+              "name": "Shāhdara",
+              "lat": 28.683,
+              "lng": 77.29,
+              "pincode": "",
+              "geonameId": 1256741
+            },
+            {
+              "name": "Sabzi Mandi",
+              "lat": 28.67263,
+              "lng": 77.20607,
+              "pincode": "",
+              "geonameId": 1257905
+            },
+            {
+              "name": "Pahār Ganj",
+              "lat": 28.6407,
+              "lng": 77.2154,
+              "pincode": "",
+              "geonameId": 1260877
+            },
+            {
+              "name": "Jawāharnāgar",
+              "lat": 28.67883,
+              "lng": 77.20614,
+              "pincode": "",
+              "geonameId": 1269125
+            },
+            {
+              "name": "Darya Ganj",
+              "lat": 28.64528,
+              "lng": 77.24562,
+              "pincode": "",
+              "geonameId": 1273435
+            },
+            {
+              "name": "Connaught Place",
+              "lat": 28.63313,
+              "lng": 77.22115,
+              "pincode": "",
+              "geonameId": 1273840
+            }
+          ]
+        },
+        {
+          "cityId": "delhi",
+          "name": "Delhi",
+          "aliases": [
+            "Old Delhi"
+          ],
+          "lat": 28.65195,
+          "lng": 77.23149,
+          "geonameId": 1273294,
+          "targetHospitalCount": 10,
+          "localities": [
+            {
+              "name": "Karol Bāgh",
+              "lat": 28.65136,
+              "lng": 77.19072,
+              "pincode": "",
+              "geonameId": 1267696
+            },
+            {
+              "name": "Karāwalnagar",
+              "lat": 28.72712,
+              "lng": 77.27047,
+              "pincode": "",
+              "geonameId": 10265057
+            },
+            {
+              "name": "Mustafābād",
+              "lat": 28.71974,
+              "lng": 77.26781,
+              "pincode": "",
+              "geonameId": 10265061
+            },
+            {
+              "name": "Gokalpur",
+              "lat": 28.7029,
+              "lng": 77.28961,
+              "pincode": "",
+              "geonameId": 10265070
+            },
+            {
+              "name": "Jāfarābād",
+              "lat": 28.67873,
+              "lng": 77.27116,
+              "pincode": "",
+              "geonameId": 10265094
+            },
+            {
+              "name": "Bābarpur",
+              "lat": 28.68747,
+              "lng": 77.28558,
+              "pincode": "",
+              "geonameId": 10265086
+            },
+            {
+              "name": "Shāhdara",
+              "lat": 28.683,
+              "lng": 77.29,
+              "pincode": "",
+              "geonameId": 1256741
+            },
+            {
+              "name": "Sabzi Mandi",
+              "lat": 28.67263,
+              "lng": 77.20607,
+              "pincode": "",
+              "geonameId": 1257905
+            },
+            {
+              "name": "Pahār Ganj",
+              "lat": 28.6407,
+              "lng": 77.2154,
+              "pincode": "",
+              "geonameId": 1260877
+            },
+            {
+              "name": "Jawāharnāgar",
+              "lat": 28.67883,
+              "lng": 77.20614,
+              "pincode": "",
+              "geonameId": 1269125
+            },
+            {
+              "name": "Darya Ganj",
+              "lat": 28.64528,
+              "lng": 77.24562,
+              "pincode": "",
+              "geonameId": 1273435
+            },
+            {
+              "name": "Connaught Place",
+              "lat": 28.63313,
+              "lng": 77.22115,
+              "pincode": "",
+              "geonameId": 1273840
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "stateCode": "JK",
+      "name": "Jammu and Kashmir",
+      "type": "ut",
+      "targetHospitalCount": 20,
+      "cities": [
+        {
+          "cityId": "srinagar",
+          "name": "Srinagar",
+          "aliases": [],
+          "lat": 34.08565,
+          "lng": 74.80555,
+          "geonameId": 1255634,
+          "targetHospitalCount": 10,
+          "localities": [
+            {
+              "name": "Batmālun",
+              "lat": 34.07021,
+              "lng": 74.79256,
+              "pincode": "",
+              "geonameId": 1276698
+            },
+            {
+              "name": "Lāl Mandi",
+              "lat": 34.06526,
+              "lng": 74.80797,
+              "pincode": "",
+              "geonameId": 1429639
+            },
+            {
+              "name": "Jawāharnagar",
+              "lat": 34.06311,
+              "lng": 74.8136,
+              "pincode": "",
+              "geonameId": 1429825
+            },
+            {
+              "name": "Fateh Kadal",
+              "lat": 34.08889,
+              "lng": 74.80833,
+              "pincode": "",
+              "geonameId": 1429918
+            },
+            {
+              "name": "Khāniyār",
+              "lat": 34.0892,
+              "lng": 74.81961,
+              "pincode": "",
+              "geonameId": 1429919
+            },
+            {
+              "name": "Zaina Kadal",
+              "lat": 34.09444,
+              "lng": 74.81111,
+              "pincode": "",
+              "geonameId": 1429920
+            },
+            {
+              "name": "Nohata",
+              "lat": 34.09703,
+              "lng": 74.81376,
+              "pincode": "",
+              "geonameId": 1429921
+            },
+            {
+              "name": "Mahārājganj",
+              "lat": 34.09805,
+              "lng": 74.79755,
+              "pincode": "",
+              "geonameId": 1429922
+            },
+            {
+              "name": "Dāngarpura",
+              "lat": 34.10083,
+              "lng": 74.80042,
+              "pincode": "",
+              "geonameId": 1429923
+            },
+            {
+              "name": "Nav Kadal",
+              "lat": 34.09583,
+              "lng": 74.8,
+              "pincode": "",
+              "geonameId": 1429924
+            },
+            {
+              "name": "Ali Kadal",
+              "lat": 34.09444,
+              "lng": 74.80417,
+              "pincode": "",
+              "geonameId": 1429925
+            },
+            {
+              "name": "Amira Kadal",
+              "lat": 34.06944,
+              "lng": 74.80417,
+              "pincode": "",
+              "geonameId": 1429927
+            }
+          ]
+        },
+        {
+          "cityId": "jammu",
+          "name": "Jammu",
+          "aliases": [],
+          "lat": 32.73528,
+          "lng": 74.86167,
+          "geonameId": 1269321,
+          "targetHospitalCount": 8,
+          "localities": [
+            {
+              "name": "Jammu Cantonment",
+              "lat": 32.70438,
+              "lng": 74.86114,
+              "pincode": "",
+              "geonameId": 13353374
+            },
+            {
+              "name": "Raipur Domana",
+              "lat": 32.79844,
+              "lng": 74.78265,
+              "pincode": "",
+              "geonameId": 13353373
+            },
+            {
+              "name": "Brāhmanān di Bāri",
+              "lat": 32.64398,
+              "lng": 74.91099,
+              "pincode": "",
+              "geonameId": 1439850
+            },
+            {
+              "name": "Bhulwāl",
+              "lat": 32.83713,
+              "lng": 74.81932,
+              "pincode": "",
+              "geonameId": 1433078
+            },
+            {
+              "name": "Nagrota",
+              "lat": 32.80106,
+              "lng": 74.91324,
+              "pincode": "",
+              "geonameId": 1262160
+            },
+            {
+              "name": "Bishnāh",
+              "lat": 32.6106,
+              "lng": 74.85557,
+              "pincode": "",
+              "geonameId": 1275466
+            },
+            {
+              "name": "Rakh Gadi Garh",
+              "lat": 32.66923,
+              "lng": 74.83887,
+              "pincode": "",
+              "geonameId": 13353364
+            },
+            {
+              "name": "Bīrpur",
+              "lat": 32.66167,
+              "lng": 74.95177,
+              "pincode": "",
+              "geonameId": 1439894
+            },
+            {
+              "name": "Khaur",
+              "lat": 32.6027,
+              "lng": 74.80918,
+              "pincode": "",
+              "geonameId": 1266829
+            },
+            {
+              "name": "Bhore",
+              "lat": 32.66678,
+              "lng": 74.82916,
+              "pincode": "",
+              "geonameId": 13353358
+            },
+            {
+              "name": "Ratnu Chak",
+              "lat": 32.66668,
+              "lng": 74.92668,
+              "pincode": "",
+              "geonameId": 1439870
+            },
+            {
+              "name": "Dhīnde",
+              "lat": 32.62687,
+              "lng": 74.78334,
+              "pincode": "",
+              "geonameId": 1439779
+            }
+          ]
+        },
+        {
+          "cityId": "anantnag",
+          "name": "Anantnag",
+          "aliases": [],
+          "lat": 33.73068,
+          "lng": 75.15418,
+          "geonameId": 1278667,
+          "targetHospitalCount": 2,
+          "localities": [
+            {
+              "name": "Sarnal",
+              "lat": 33.73613,
+              "lng": 75.15832,
+              "pincode": "",
+              "geonameId": 10657473
+            },
+            {
+              "name": "Bijbehara",
+              "lat": 33.79378,
+              "lng": 75.107,
+              "pincode": "",
+              "geonameId": 1275692
+            },
+            {
+              "name": "Kulgam",
+              "lat": 33.64456,
+              "lng": 75.01923,
+              "pincode": "",
+              "geonameId": 1265734
+            },
+            {
+              "name": "Achhībal",
+              "lat": 33.68409,
+              "lng": 75.21835,
+              "pincode": "",
+              "geonameId": 1279383
+            },
+            {
+              "name": "Quimoh",
+              "lat": 33.72154,
+              "lng": 75.08562,
+              "pincode": "",
+              "geonameId": 13353371
+            },
+            {
+              "name": "Yāripur",
+              "lat": 33.72249,
+              "lng": 75.0181,
+              "pincode": "",
+              "geonameId": 10657182
+            },
+            {
+              "name": "Arwani",
+              "lat": 33.78226,
+              "lng": 75.06739,
+              "pincode": "",
+              "geonameId": 13353369
+            },
+            {
+              "name": "Mehmood Pora",
+              "lat": 33.68736,
+              "lng": 74.99523,
+              "pincode": "",
+              "geonameId": 13353368
+            },
+            {
+              "name": "Qāzigund",
+              "lat": 33.63828,
+              "lng": 75.14261,
+              "pincode": "",
+              "geonameId": 1259102
+            },
+            {
+              "name": "Patha Deōsar",
+              "lat": 33.63401,
+              "lng": 75.07186,
+              "pincode": "",
+              "geonameId": 10657255
+            },
+            {
+              "name": "Mattan",
+              "lat": 33.76302,
+              "lng": 75.20898,
+              "pincode": "",
+              "geonameId": 13353367
+            },
+            {
+              "name": "Seer Hamdan",
+              "lat": 33.7887,
+              "lng": 75.24305,
+              "pincode": "",
+              "geonameId": 13353365
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "stateCode": "HP",
+      "name": "Himachal Pradesh",
+      "type": "state",
+      "targetHospitalCount": 15,
+      "cities": [
+        {
+          "cityId": "shimla",
+          "name": "Shimla",
+          "aliases": [
+            "Simla"
+          ],
+          "lat": 31.10442,
+          "lng": 77.16662,
+          "geonameId": 1256237,
+          "targetHospitalCount": 7,
+          "localities": [
+            {
+              "name": "Seoni",
+              "lat": 31.237,
+              "lng": 77.119,
+              "pincode": "",
+              "geonameId": 1256825
+            },
+            {
+              "name": "Jutogh",
+              "lat": 31.1,
+              "lng": 77.11667,
+              "pincode": "",
+              "geonameId": 1268754
+            },
+            {
+              "name": "Shogi",
+              "lat": 31.04031,
+              "lng": 77.12237,
+              "pincode": "",
+              "geonameId": 1256445
+            },
+            {
+              "name": "Nāldera",
+              "lat": 31.18399,
+              "lng": 77.19108,
+              "pincode": "",
+              "geonameId": 1262075
+            },
+            {
+              "name": "Mashobra",
+              "lat": 31.13436,
+              "lng": 77.22712,
+              "pincode": "",
+              "geonameId": 1263422
+            },
+            {
+              "name": "Mai Jūbar",
+              "lat": 31.06667,
+              "lng": 77.25,
+              "pincode": "",
+              "geonameId": 1264315
+            },
+            {
+              "name": "Kufri",
+              "lat": 31.10221,
+              "lng": 77.26508,
+              "pincode": "",
+              "geonameId": 1265784
+            },
+            {
+              "name": "Kiār",
+              "lat": 31.14201,
+              "lng": 77.1966,
+              "pincode": "",
+              "geonameId": 1266581
+            },
+            {
+              "name": "Kandāghāt",
+              "lat": 30.96745,
+              "lng": 77.10777,
+              "pincode": "",
+              "geonameId": 1268154
+            },
+            {
+              "name": "Jūnga",
+              "lat": 31.02447,
+              "lng": 77.19132,
+              "pincode": "",
+              "geonameId": 1268767
+            },
+            {
+              "name": "Halog",
+              "lat": 31.18576,
+              "lng": 77.04225,
+              "pincode": "",
+              "geonameId": 1270475
+            },
+            {
+              "name": "Dharmpur",
+              "lat": 31.17762,
+              "lng": 77.3236,
+              "pincode": "",
+              "geonameId": 1272838
+            }
+          ]
+        },
+        {
+          "cityId": "dharamshala",
+          "name": "Dharamshala",
+          "aliases": [
+            "Dharmsala"
+          ],
+          "lat": 32.47902,
+          "lng": 76.05046,
+          "geonameId": 10717069,
+          "targetHospitalCount": 4,
+          "localities": [
+            {
+              "name": "Chamba",
+              "lat": 32.55531,
+              "lng": 76.12647,
+              "pincode": "",
+              "geonameId": 1274848
+            },
+            {
+              "name": "Dalhousie",
+              "lat": 32.55219,
+              "lng": 75.94663,
+              "pincode": "",
+              "geonameId": 1273648
+            },
+            {
+              "name": "Chuāri Khās",
+              "lat": 32.43058,
+              "lng": 76.01428,
+              "pincode": "",
+              "geonameId": 1273954
+            },
+            {
+              "name": "Chowari",
+              "lat": 32.4319,
+              "lng": 76.012,
+              "pincode": "",
+              "geonameId": 6941535
+            },
+            {
+              "name": "Tiprī",
+              "lat": 32.47871,
+              "lng": 76.18045,
+              "pincode": "",
+              "geonameId": 1254421
+            },
+            {
+              "name": "Tikri Khās",
+              "lat": 32.34942,
+              "lng": 76.09417,
+              "pincode": "",
+              "geonameId": 1254509
+            },
+            {
+              "name": "Sherpur",
+              "lat": 32.58501,
+              "lng": 75.95332,
+              "pincode": "",
+              "geonameId": 1256561
+            },
+            {
+              "name": "Rākh",
+              "lat": 32.47037,
+              "lng": 76.23553,
+              "pincode": "",
+              "geonameId": 1258777
+            },
+            {
+              "name": "Lahri",
+              "lat": 32.54675,
+              "lng": 76.06681,
+              "pincode": "",
+              "geonameId": 1265296
+            },
+            {
+              "name": "Gochar",
+              "lat": 32.48654,
+              "lng": 75.87339,
+              "pincode": "",
+              "geonameId": 10687574
+            },
+            {
+              "name": "Lamera",
+              "lat": 32.4964,
+              "lng": 75.88658,
+              "pincode": "",
+              "geonameId": 10687576
+            },
+            {
+              "name": "Turi Dremini",
+              "lat": 32.4985,
+              "lng": 75.904,
+              "pincode": "",
+              "geonameId": 10687577
+            }
+          ]
+        },
+        {
+          "cityId": "solan",
+          "name": "Solan",
+          "aliases": [],
+          "lat": 30.90908,
+          "lng": 77.10869,
+          "geonameId": 1255850,
+          "targetHospitalCount": 2,
+          "localities": [
+            {
+              "name": "Kālka",
+              "lat": 30.83982,
+              "lng": 76.94065,
+              "pincode": "",
+              "geonameId": 1268381
+            },
+            {
+              "name": "Parwanoo",
+              "lat": 30.83716,
+              "lng": 76.96143,
+              "pincode": "",
+              "geonameId": 7279750
+            },
+            {
+              "name": "Sabāthu",
+              "lat": 30.97494,
+              "lng": 76.99137,
+              "pincode": "",
+              "geonameId": 1257919
+            },
+            {
+              "name": "Kasauli",
+              "lat": 30.89856,
+              "lng": 76.96587,
+              "pincode": "",
+              "geonameId": 1267605
+            },
+            {
+              "name": "Sabathu Cantonment",
+              "lat": 30.97544,
+              "lng": 76.99209,
+              "pincode": "",
+              "geonameId": 13353346
+            },
+            {
+              "name": "Dagshai",
+              "lat": 30.88431,
+              "lng": 77.05228,
+              "pincode": "",
+              "geonameId": 1273712
+            },
+            {
+              "name": "Shogi",
+              "lat": 31.04031,
+              "lng": 77.12237,
+              "pincode": "",
+              "geonameId": 1256445
+            },
+            {
+              "name": "Nunah",
+              "lat": 30.80684,
+              "lng": 77.11771,
+              "pincode": "",
+              "geonameId": 1262141
+            },
+            {
+              "name": "Kandāghāt",
+              "lat": 30.96745,
+              "lng": 77.10777,
+              "pincode": "",
+              "geonameId": 1268154
+            },
+            {
+              "name": "Jūnga",
+              "lat": 31.02447,
+              "lng": 77.19132,
+              "pincode": "",
+              "geonameId": 1268767
+            },
+            {
+              "name": "Chail",
+              "lat": 30.97058,
+              "lng": 77.19914,
+              "pincode": "",
+              "geonameId": 1274926
+            },
+            {
+              "name": "Garkhal",
+              "lat": 30.90139,
+              "lng": 76.98188,
+              "pincode": "",
+              "geonameId": 7667746
+            }
+          ]
+        },
+        {
+          "cityId": "mandi",
+          "name": "Mandi",
+          "aliases": [],
+          "lat": 31.71194,
+          "lng": 76.93273,
+          "geonameId": 1263862,
+          "targetHospitalCount": 2,
+          "localities": [
+            {
+              "name": "Pāndoh",
+              "lat": 31.66902,
+              "lng": 77.05359,
+              "pincode": "",
+              "geonameId": 1260537
+            },
+            {
+              "name": "Rawālsar",
+              "lat": 31.63137,
+              "lng": 76.83461,
+              "pincode": "",
+              "geonameId": 10732391
+            },
+            {
+              "name": "Uttar Sāl",
+              "lat": 31.8,
+              "lng": 77.01667,
+              "pincode": "",
+              "geonameId": 1253625
+            },
+            {
+              "name": "Tānd",
+              "lat": 31.58755,
+              "lng": 76.88307,
+              "pincode": "",
+              "geonameId": 1255020
+            },
+            {
+              "name": "Maltehr",
+              "lat": 31.59791,
+              "lng": 76.89537,
+              "pincode": "",
+              "geonameId": 1264021
+            },
+            {
+              "name": "Bāhl",
+              "lat": 31.81953,
+              "lng": 76.91437,
+              "pincode": "",
+              "geonameId": 1277806
+            },
+            {
+              "name": "Dūdhla",
+              "lat": 31.749,
+              "lng": 77.01322,
+              "pincode": "",
+              "geonameId": 9921501
+            },
+            {
+              "name": "Kānda",
+              "lat": 31.73611,
+              "lng": 77.00507,
+              "pincode": "",
+              "geonameId": 9921502
+            },
+            {
+              "name": "Karg",
+              "lat": 31.72743,
+              "lng": 77.00772,
+              "pincode": "",
+              "geonameId": 9921503
+            },
+            {
+              "name": "Gharaūn",
+              "lat": 31.72458,
+              "lng": 77.02099,
+              "pincode": "",
+              "geonameId": 9921504
+            },
+            {
+              "name": "Chadoli",
+              "lat": 31.72352,
+              "lng": 77.02227,
+              "pincode": "",
+              "geonameId": 9921505
+            },
+            {
+              "name": "Baki",
+              "lat": 31.72692,
+              "lng": 77.02571,
+              "pincode": "",
+              "geonameId": 9921507
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "stateCode": "UP",
+      "name": "Uttar Pradesh",
+      "type": "state",
+      "targetHospitalCount": 30,
+      "cities": [
+        {
+          "cityId": "lucknow",
+          "name": "Lucknow",
+          "aliases": [],
+          "lat": 26.83928,
+          "lng": 80.92313,
+          "geonameId": 1264733,
+          "targetHospitalCount": 8,
+          "localities": [
+            {
+              "name": "Hasanganj",
+              "lat": 26.86791,
+              "lng": 80.93535,
+              "pincode": "",
+              "geonameId": 1270256
+            },
+            {
+              "name": "Charbagh",
+              "lat": 26.83463,
+              "lng": 80.92485,
+              "pincode": "",
+              "geonameId": 1274589
+            },
+            {
+              "name": "Kākori",
+              "lat": 26.868,
+              "lng": 80.7857,
+              "pincode": "",
+              "geonameId": 1268545
+            },
+            {
+              "name": "Saraiyān",
+              "lat": 26.70369,
+              "lng": 80.88491,
+              "pincode": "",
+              "geonameId": 1257254
+            },
+            {
+              "name": "Chinhat",
+              "lat": 26.87449,
+              "lng": 81.03477,
+              "pincode": "",
+              "geonameId": 1274161
+            },
+            {
+              "name": "Bijnaur",
+              "lat": 26.74042,
+              "lng": 80.90418,
+              "pincode": "",
+              "geonameId": 1275683
+            },
+            {
+              "name": "Bhauli",
+              "lat": 26.97792,
+              "lng": 80.8933,
+              "pincode": "",
+              "geonameId": 1276046
+            },
+            {
+              "name": "Lonha",
+              "lat": 26.74266,
+              "lng": 80.79092,
+              "pincode": "",
+              "geonameId": 10553105
+            },
+            {
+              "name": "Piparsand",
+              "lat": 26.74617,
+              "lng": 80.80894,
+              "pincode": "",
+              "geonameId": 10553106
+            },
+            {
+              "name": "Kauria Khera",
+              "lat": 26.73636,
+              "lng": 80.81572,
+              "pincode": "",
+              "geonameId": 10553108
+            },
+            {
+              "name": "Rup Khera",
+              "lat": 26.7345,
+              "lng": 80.80456,
+              "pincode": "",
+              "geonameId": 10553109
+            },
+            {
+              "name": "Garhi",
+              "lat": 26.71537,
+              "lng": 80.80727,
+              "pincode": "",
+              "geonameId": 10553118
+            }
+          ]
+        },
+        {
+          "cityId": "noida",
+          "name": "Noida",
+          "aliases": [
+            "Gautam Buddha Nagar"
+          ],
+          "lat": 28.58,
+          "lng": 77.33,
+          "geonameId": 7279746,
+          "targetHospitalCount": 6,
+          "localities": [
+            {
+              "name": "Jīwanpur",
+              "lat": 28.71448,
+              "lng": 77.28489,
+              "pincode": "",
+              "geonameId": 10265066
+            },
+            {
+              "name": "Sāhībābād",
+              "lat": 28.67126,
+              "lng": 77.37176,
+              "pincode": "",
+              "geonameId": 1257795
+            },
+            {
+              "name": "Dehroti Khurd",
+              "lat": 28.73866,
+              "lng": 77.29544,
+              "pincode": "",
+              "geonameId": 10265053
+            },
+            {
+              "name": "Indrapuri Colony",
+              "lat": 28.73149,
+              "lng": 77.28712,
+              "pincode": "",
+              "geonameId": 10265056
+            },
+            {
+              "name": "Jawāharnagar Colony",
+              "lat": 28.71937,
+              "lng": 77.29004,
+              "pincode": "",
+              "geonameId": 10265063
+            },
+            {
+              "name": "Behta Hājīpur",
+              "lat": 28.72042,
+              "lng": 77.30232,
+              "pincode": "",
+              "geonameId": 10265064
+            },
+            {
+              "name": "Vivek Vihār",
+              "lat": 28.66821,
+              "lng": 77.31999,
+              "pincode": "",
+              "geonameId": 10265096
+            },
+            {
+              "name": "Raghunāthpur",
+              "lat": 28.58929,
+              "lng": 77.34057,
+              "pincode": "",
+              "geonameId": 10265213
+            },
+            {
+              "name": "Jhandapur",
+              "lat": 28.66693,
+              "lng": 77.35465,
+              "pincode": "",
+              "geonameId": 10265228
+            },
+            {
+              "name": "Karkar Mandan",
+              "lat": 28.66911,
+              "lng": 77.34392,
+              "pincode": "",
+              "geonameId": 10265230
+            },
+            {
+              "name": "Mahārājpur",
+              "lat": 28.65458,
+              "lng": 77.33019,
+              "pincode": "",
+              "geonameId": 10265231
+            },
+            {
+              "name": "Rāmprasth Colony",
+              "lat": 28.66007,
+              "lng": 77.32426,
+              "pincode": "",
+              "geonameId": 10265232
+            }
+          ]
+        },
+        {
+          "cityId": "ghaziabad",
+          "name": "Ghaziabad",
+          "aliases": [],
+          "lat": 28.66535,
+          "lng": 77.43915,
+          "geonameId": 1271308,
+          "targetHospitalCount": 5,
+          "localities": [
+            {
+              "name": "Jīwanpur",
+              "lat": 28.71448,
+              "lng": 77.28489,
+              "pincode": "",
+              "geonameId": 10265066
+            },
+            {
+              "name": "Sāhībābād",
+              "lat": 28.67126,
+              "lng": 77.37176,
+              "pincode": "",
+              "geonameId": 1257795
+            },
+            {
+              "name": "Dehroti Khurd",
+              "lat": 28.73866,
+              "lng": 77.29544,
+              "pincode": "",
+              "geonameId": 10265053
+            },
+            {
+              "name": "Lālbāg Colony",
+              "lat": 28.73811,
+              "lng": 77.28987,
+              "pincode": "",
+              "geonameId": 10265055
+            },
+            {
+              "name": "Indrapuri Colony",
+              "lat": 28.73149,
+              "lng": 77.28712,
+              "pincode": "",
+              "geonameId": 10265056
+            },
+            {
+              "name": "Jawāharnagar Colony",
+              "lat": 28.71937,
+              "lng": 77.29004,
+              "pincode": "",
+              "geonameId": 10265063
+            },
+            {
+              "name": "Behta Hājīpur",
+              "lat": 28.72042,
+              "lng": 77.30232,
+              "pincode": "",
+              "geonameId": 10265064
+            },
+            {
+              "name": "Vivek Vihār",
+              "lat": 28.66821,
+              "lng": 77.31999,
+              "pincode": "",
+              "geonameId": 10265096
+            },
+            {
+              "name": "Raghunāthpur",
+              "lat": 28.58929,
+              "lng": 77.34057,
+              "pincode": "",
+              "geonameId": 10265213
+            },
+            {
+              "name": "Jhandapur",
+              "lat": 28.66693,
+              "lng": 77.35465,
+              "pincode": "",
+              "geonameId": 10265228
+            },
+            {
+              "name": "Karkar Mandan",
+              "lat": 28.66911,
+              "lng": 77.34392,
+              "pincode": "",
+              "geonameId": 10265230
+            },
+            {
+              "name": "Mahārājpur",
+              "lat": 28.65458,
+              "lng": 77.33019,
+              "pincode": "",
+              "geonameId": 10265231
+            }
+          ]
+        },
+        {
+          "cityId": "kanpur",
+          "name": "Kanpur",
+          "aliases": [],
+          "lat": 26.46523,
+          "lng": 80.34975,
+          "geonameId": 1267995,
+          "targetHospitalCount": 5,
+          "localities": [
+            {
+              "name": "Jājmau",
+              "lat": 26.4304,
+              "lng": 80.4095,
+              "pincode": "",
+              "geonameId": 10581114
+            },
+            {
+              "name": "Nawābganj",
+              "lat": 26.49716,
+              "lng": 80.30934,
+              "pincode": "",
+              "geonameId": 1261638
+            },
+            {
+              "name": "Alok Mishra",
+              "lat": 26.4196,
+              "lng": 80.37411,
+              "pincode": "",
+              "geonameId": 6695208
+            },
+            {
+              "name": "Old Cawnpore",
+              "lat": 26.49723,
+              "lng": 80.32009,
+              "pincode": "",
+              "geonameId": 1261054
+            },
+            {
+              "name": "Faithfulganj",
+              "lat": 26.45,
+              "lng": 80.33333,
+              "pincode": "",
+              "geonameId": 1271978
+            },
+            {
+              "name": "Bhairaun Ghāt",
+              "lat": 26.48333,
+              "lng": 80.31667,
+              "pincode": "",
+              "geonameId": 1276256
+            },
+            {
+              "name": "Rāwatpur",
+              "lat": 26.47564,
+              "lng": 80.2763,
+              "pincode": "",
+              "geonameId": 10580843
+            },
+            {
+              "name": "Maswānpur",
+              "lat": 26.48236,
+              "lng": 80.26144,
+              "pincode": "",
+              "geonameId": 10580848
+            },
+            {
+              "name": "Hasanpur",
+              "lat": 26.48666,
+              "lng": 80.26731,
+              "pincode": "",
+              "geonameId": 10580849
+            },
+            {
+              "name": "Binaikpur",
+              "lat": 26.48616,
+              "lng": 80.28156,
+              "pincode": "",
+              "geonameId": 10580851
+            },
+            {
+              "name": "Bābu Khera",
+              "lat": 26.48751,
+              "lng": 80.2977,
+              "pincode": "",
+              "geonameId": 10580854
+            },
+            {
+              "name": "Sirsa Maū",
+              "lat": 26.4741,
+              "lng": 80.32958,
+              "pincode": "",
+              "geonameId": 10580857
+            }
+          ]
+        },
+        {
+          "cityId": "varanasi",
+          "name": "Varanasi",
+          "aliases": [
+            "Banaras",
+            "Kashi"
+          ],
+          "lat": 25.31668,
+          "lng": 83.01041,
+          "geonameId": 1253405,
+          "targetHospitalCount": 3,
+          "localities": [
+            {
+              "name": "Koniān",
+              "lat": 25.32793,
+              "lng": 83.02594,
+              "pincode": "",
+              "geonameId": 10498266
+            },
+            {
+              "name": "Jalālīpura",
+              "lat": 25.33249,
+              "lng": 83.02132,
+              "pincode": "",
+              "geonameId": 10498267
+            },
+            {
+              "name": "Ādampura",
+              "lat": 25.32455,
+              "lng": 83.02215,
+              "pincode": "",
+              "geonameId": 10498269
+            },
+            {
+              "name": "Kotwāli",
+              "lat": 25.32341,
+              "lng": 83.01381,
+              "pincode": "",
+              "geonameId": 10498272
+            },
+            {
+              "name": "Dasāshwamedh",
+              "lat": 25.31059,
+              "lng": 83.00496,
+              "pincode": "",
+              "geonameId": 10498311
+            },
+            {
+              "name": "Bhelūpura",
+              "lat": 25.29643,
+              "lng": 83.0036,
+              "pincode": "",
+              "geonameId": 10498319
+            },
+            {
+              "name": "Bhadau",
+              "lat": 25.32919,
+              "lng": 83.02176,
+              "pincode": "",
+              "geonameId": 10498811
+            },
+            {
+              "name": "Chaitganj",
+              "lat": 25.31694,
+              "lng": 82.98289,
+              "pincode": "",
+              "geonameId": 10546712
+            },
+            {
+              "name": "Sigra",
+              "lat": 25.31877,
+              "lng": 82.98304,
+              "pincode": "",
+              "geonameId": 10546713
+            },
+            {
+              "name": "Habībganj",
+              "lat": 25.32133,
+              "lng": 82.98199,
+              "pincode": "",
+              "geonameId": 10546714
+            },
+            {
+              "name": "Sikraul",
+              "lat": 25.32327,
+              "lng": 82.99647,
+              "pincode": "",
+              "geonameId": 10546715
+            },
+            {
+              "name": "Maldahiya",
+              "lat": 25.32578,
+              "lng": 82.99416,
+              "pincode": "",
+              "geonameId": 10546716
+            }
+          ]
+        },
+        {
+          "cityId": "agra",
+          "name": "Agra",
+          "aliases": [],
+          "lat": 27.18333,
+          "lng": 78.01667,
+          "geonameId": 1279259,
+          "targetHospitalCount": 3,
+          "localities": [
+            {
+              "name": "Belanganj",
+              "lat": 27.1934,
+              "lng": 78.02282,
+              "pincode": "",
+              "geonameId": 1276559
+            },
+            {
+              "name": "Pīpal Mandi",
+              "lat": 27.18738,
+              "lng": 78.0175,
+              "pincode": "",
+              "geonameId": 10451702
+            },
+            {
+              "name": "Kotwāli",
+              "lat": 27.18979,
+              "lng": 78.01276,
+              "pincode": "",
+              "geonameId": 10451703
+            },
+            {
+              "name": "Nāi Mandi",
+              "lat": 27.18204,
+              "lng": 78.00536,
+              "pincode": "",
+              "geonameId": 10451707
+            },
+            {
+              "name": "Nagla Jawahir",
+              "lat": 27.20963,
+              "lng": 77.99786,
+              "pincode": "",
+              "geonameId": 10465145
+            },
+            {
+              "name": "Alamganj",
+              "lat": 27.19365,
+              "lng": 77.99469,
+              "pincode": "",
+              "geonameId": 10465147
+            },
+            {
+              "name": "Nagla Ajīta",
+              "lat": 27.19595,
+              "lng": 77.97168,
+              "pincode": "",
+              "geonameId": 10465148
+            },
+            {
+              "name": "Kusaini",
+              "lat": 27.18974,
+              "lng": 77.98941,
+              "pincode": "",
+              "geonameId": 10465149
+            },
+            {
+              "name": "Gopālpura",
+              "lat": 27.18639,
+              "lng": 77.9737,
+              "pincode": "",
+              "geonameId": 10465151
+            },
+            {
+              "name": "Bodla Māfi",
+              "lat": 27.19202,
+              "lng": 77.95893,
+              "pincode": "",
+              "geonameId": 10465152
+            },
+            {
+              "name": "Shāhganj",
+              "lat": 27.17779,
+              "lng": 77.98785,
+              "pincode": "",
+              "geonameId": 10465153
+            },
+            {
+              "name": "Mandi Rānj",
+              "lat": 27.17608,
+              "lng": 77.98421,
+              "pincode": "",
+              "geonameId": 10465154
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "stateCode": "RJ",
+      "name": "Rajasthan",
+      "type": "state",
+      "targetHospitalCount": 20,
+      "cities": [
+        {
+          "cityId": "jaipur",
+          "name": "Jaipur",
+          "aliases": [],
+          "lat": 26.91962,
+          "lng": 75.78781,
+          "geonameId": 1269515,
+          "targetHospitalCount": 9,
+          "localities": [
+            {
+              "name": "Kānota",
+              "lat": 26.87097,
+              "lng": 75.9484,
+              "pincode": "",
+              "geonameId": 1268000
+            },
+            {
+              "name": "Bagrāna",
+              "lat": 26.88474,
+              "lng": 75.93239,
+              "pincode": "",
+              "geonameId": 10735248
+            },
+            {
+              "name": "Ākera",
+              "lat": 27.01208,
+              "lng": 75.80884,
+              "pincode": "",
+              "geonameId": 10822641
+            },
+            {
+              "name": "Siroli",
+              "lat": 26.8047,
+              "lng": 75.90852,
+              "pincode": "",
+              "geonameId": 1256066
+            },
+            {
+              "name": "Sāngāner",
+              "lat": 26.8122,
+              "lng": 75.78309,
+              "pincode": "",
+              "geonameId": 1257433
+            },
+            {
+              "name": "Mohāna",
+              "lat": 26.79648,
+              "lng": 75.72796,
+              "pincode": "",
+              "geonameId": 1262924
+            },
+            {
+              "name": "Amber",
+              "lat": 26.98791,
+              "lng": 75.85883,
+              "pincode": "",
+              "geonameId": 1278809
+            },
+            {
+              "name": "Sānchoti",
+              "lat": 26.99975,
+              "lng": 75.63136,
+              "pincode": "",
+              "geonameId": 7001483
+            },
+            {
+              "name": "Derāli",
+              "lat": 26.99506,
+              "lng": 75.66877,
+              "pincode": "",
+              "geonameId": 7001484
+            },
+            {
+              "name": "Chakbāwri",
+              "lat": 26.99024,
+              "lng": 75.68394,
+              "pincode": "",
+              "geonameId": 7001485
+            },
+            {
+              "name": "Mātāwāli Dhāni",
+              "lat": 26.99742,
+              "lng": 75.6971,
+              "pincode": "",
+              "geonameId": 7001486
+            },
+            {
+              "name": "Bara Kiranwāli Dhāni",
+              "lat": 26.99258,
+              "lng": 75.72333,
+              "pincode": "",
+              "geonameId": 7001487
+            }
+          ]
+        },
+        {
+          "cityId": "jodhpur",
+          "name": "Jodhpur",
+          "aliases": [],
+          "lat": 26.26841,
+          "lng": 73.00594,
+          "geonameId": 1268865,
+          "targetHospitalCount": 5,
+          "localities": [
+            {
+              "name": "Keru",
+              "lat": 26.19247,
+              "lng": 73.0443,
+              "pincode": "",
+              "geonameId": 10803336
+            },
+            {
+              "name": "Sāngaria",
+              "lat": 26.18872,
+              "lng": 73.02649,
+              "pincode": "",
+              "geonameId": 10803337
+            },
+            {
+              "name": "Nandri",
+              "lat": 26.31157,
+              "lng": 73.10087,
+              "pincode": "",
+              "geonameId": 13494613
+            },
+            {
+              "name": "Tanaora Kalān",
+              "lat": 26.15978,
+              "lng": 73.00746,
+              "pincode": "",
+              "geonameId": 1255026
+            },
+            {
+              "name": "Sālāwās",
+              "lat": 26.1236,
+              "lng": 72.98269,
+              "pincode": "",
+              "geonameId": 1257640
+            },
+            {
+              "name": "Pāl",
+              "lat": 26.2218,
+              "lng": 72.95871,
+              "pincode": "",
+              "geonameId": 1260804
+            },
+            {
+              "name": "Nārwa",
+              "lat": 26.40493,
+              "lng": 72.93578,
+              "pincode": "",
+              "geonameId": 1261741
+            },
+            {
+              "name": "Mogra Khurd",
+              "lat": 26.12656,
+              "lng": 73.05886,
+              "pincode": "",
+              "geonameId": 1262938
+            },
+            {
+              "name": "Mogra Kalān",
+              "lat": 26.12763,
+              "lng": 73.0503,
+              "pincode": "",
+              "geonameId": 1262939
+            },
+            {
+              "name": "Mogra",
+              "lat": 26.13333,
+              "lng": 73.05,
+              "pincode": "",
+              "geonameId": 1262940
+            },
+            {
+              "name": "Mandor",
+              "lat": 26.34862,
+              "lng": 73.04408,
+              "pincode": "",
+              "geonameId": 1263843
+            },
+            {
+              "name": "Mahāmandir",
+              "lat": 26.30651,
+              "lng": 73.04233,
+              "pincode": "",
+              "geonameId": 1264454
+            }
+          ]
+        },
+        {
+          "cityId": "udaipur",
+          "name": "Udaipur",
+          "aliases": [],
+          "lat": 24.58584,
+          "lng": 73.71346,
+          "geonameId": 1253986,
+          "targetHospitalCount": 3,
+          "localities": [
+            {
+              "name": "Bhuwāna",
+              "lat": 24.62143,
+              "lng": 73.70818,
+              "pincode": "",
+              "geonameId": 10250933
+            },
+            {
+              "name": "Bargaon",
+              "lat": 24.63239,
+              "lng": 73.68258,
+              "pincode": "",
+              "geonameId": 10250924
+            },
+            {
+              "name": "Bedla",
+              "lat": 24.63447,
+              "lng": 73.69461,
+              "pincode": "",
+              "geonameId": 1276625
+            },
+            {
+              "name": "Bichri",
+              "lat": 24.58755,
+              "lng": 73.83414,
+              "pincode": "",
+              "geonameId": 10809594
+            },
+            {
+              "name": "Aar",
+              "lat": 24.50774,
+              "lng": 73.57687,
+              "pincode": "",
+              "geonameId": 13546251
+            },
+            {
+              "name": "Thūr",
+              "lat": 24.66781,
+              "lng": 73.64234,
+              "pincode": "",
+              "geonameId": 1254559
+            },
+            {
+              "name": "Rāma",
+              "lat": 24.73015,
+              "lng": 73.68629,
+              "pincode": "",
+              "geonameId": 1258762
+            },
+            {
+              "name": "Nāi",
+              "lat": 24.5508,
+              "lng": 73.63652,
+              "pincode": "",
+              "geonameId": 1262137
+            },
+            {
+              "name": "Lakawās",
+              "lat": 24.54887,
+              "lng": 73.8117,
+              "pincode": "",
+              "geonameId": 1265269
+            },
+            {
+              "name": "Eklingji",
+              "lat": 24.74617,
+              "lng": 73.72261,
+              "pincode": "",
+              "geonameId": 1272091
+            },
+            {
+              "name": "Dakan Kotra",
+              "lat": 24.49431,
+              "lng": 73.73023,
+              "pincode": "",
+              "geonameId": 1273671
+            },
+            {
+              "name": "Chirwa",
+              "lat": 24.70675,
+              "lng": 73.74437,
+              "pincode": "",
+              "geonameId": 1274088
+            }
+          ]
+        },
+        {
+          "cityId": "kota",
+          "name": "Kota",
+          "aliases": [],
+          "lat": 25.18254,
+          "lng": 75.83907,
+          "geonameId": 1266049,
+          "targetHospitalCount": 3,
+          "localities": [
+            {
+              "name": "Keshorai Pātan",
+              "lat": 25.29275,
+              "lng": 75.93948,
+              "pincode": "",
+              "geonameId": 1267226
+            },
+            {
+              "name": "Kaithoon",
+              "lat": 25.12407,
+              "lng": 75.97218,
+              "pincode": "",
+              "geonameId": 1267213
+            },
+            {
+              "name": "Tīrath",
+              "lat": 25.25228,
+              "lng": 75.86605,
+              "pincode": "",
+              "geonameId": 1254414
+            },
+            {
+              "name": "Sunwāsa",
+              "lat": 25.33258,
+              "lng": 75.85026,
+              "pincode": "",
+              "geonameId": 1255400
+            },
+            {
+              "name": "Rānpura",
+              "lat": 25.03844,
+              "lng": 75.82913,
+              "pincode": "",
+              "geonameId": 1258422
+            },
+            {
+              "name": "Nānta",
+              "lat": 25.20719,
+              "lng": 75.80739,
+              "pincode": "",
+              "geonameId": 1261898
+            },
+            {
+              "name": "Dādhdevi",
+              "lat": 25.08333,
+              "lng": 75.91667,
+              "pincode": "",
+              "geonameId": 1273734
+            },
+            {
+              "name": "Banjāron ka Jhonpara",
+              "lat": 25.25024,
+              "lng": 75.72306,
+              "pincode": "",
+              "geonameId": 1441731
+            },
+            {
+              "name": "Kethuda",
+              "lat": 25.24953,
+              "lng": 75.73514,
+              "pincode": "",
+              "geonameId": 1441732
+            },
+            {
+              "name": "Devri",
+              "lat": 25.21134,
+              "lng": 75.67985,
+              "pincode": "",
+              "geonameId": 1441734
+            },
+            {
+              "name": "Rāmpura",
+              "lat": 25.20023,
+              "lng": 75.73267,
+              "pincode": "",
+              "geonameId": 1441736
+            },
+            {
+              "name": "Jaloti",
+              "lat": 25.18243,
+              "lng": 75.6857,
+              "pincode": "",
+              "geonameId": 1441737
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "stateCode": "MH",
+      "name": "Maharashtra",
+      "type": "state",
+      "targetHospitalCount": 25,
+      "cities": [
+        {
+          "cityId": "mumbai",
+          "name": "Mumbai",
+          "aliases": [
+            "Bombay"
+          ],
+          "lat": 19.07283,
+          "lng": 72.88261,
+          "geonameId": 1275339,
+          "targetHospitalCount": 10,
+          "localities": [
+            {
+              "name": "Navi Mumbai",
+              "lat": 19.03681,
+              "lng": 73.01582,
+              "pincode": "",
+              "geonameId": 6619347
+            },
+            {
+              "name": "Dhārāvi",
+              "lat": 19.05,
+              "lng": 72.86667,
+              "pincode": "",
+              "geonameId": 1272866
+            },
+            {
+              "name": "Worli",
+              "lat": 19.01667,
+              "lng": 72.81667,
+              "pincode": "",
+              "geonameId": 1252834
+            },
+            {
+              "name": "Wadala",
+              "lat": 19.01667,
+              "lng": 72.85,
+              "pincode": "",
+              "geonameId": 1253065
+            },
+            {
+              "name": "Trombay",
+              "lat": 19,
+              "lng": 72.9,
+              "pincode": "",
+              "geonameId": 1254161
+            },
+            {
+              "name": "Tardeo",
+              "lat": 18.96667,
+              "lng": 72.81667,
+              "pincode": "",
+              "geonameId": 1254890
+            },
+            {
+              "name": "Sion",
+              "lat": 19.03333,
+              "lng": 72.85,
+              "pincode": "",
+              "geonameId": 1256113
+            },
+            {
+              "name": "Sewri",
+              "lat": 19,
+              "lng": 72.85,
+              "pincode": "",
+              "geonameId": 1256769
+            },
+            {
+              "name": "Parel",
+              "lat": 19,
+              "lng": 72.83333,
+              "pincode": "",
+              "geonameId": 1260333
+            },
+            {
+              "name": "Naigaum",
+              "lat": 19,
+              "lng": 72.83333,
+              "pincode": "",
+              "geonameId": 1262133
+            },
+            {
+              "name": "Mazagaon",
+              "lat": 18.96806,
+              "lng": 72.845,
+              "pincode": "",
+              "geonameId": 1263240
+            },
+            {
+              "name": "Mātunga",
+              "lat": 19.03333,
+              "lng": 72.85,
+              "pincode": "",
+              "geonameId": 1263322
+            }
+          ]
+        },
+        {
+          "cityId": "pune",
+          "name": "Pune",
+          "aliases": [
+            "Poona"
+          ],
+          "lat": 18.51957,
+          "lng": 73.85535,
+          "geonameId": 1259229,
+          "targetHospitalCount": 7,
+          "localities": [
+            {
+              "name": "Shivaji Nagar",
+              "lat": 18.53017,
+              "lng": 73.85263,
+              "pincode": "",
+              "geonameId": 6943660
+            },
+            {
+              "name": "Yerandwane",
+              "lat": 18.5058,
+              "lng": 73.82957,
+              "pincode": "",
+              "geonameId": 1252736
+            },
+            {
+              "name": "Mali and Munjeri",
+              "lat": 18.53333,
+              "lng": 73.86667,
+              "pincode": "",
+              "geonameId": 1264089
+            },
+            {
+              "name": "Bhamburda",
+              "lat": 18.52466,
+              "lng": 73.84712,
+              "pincode": "",
+              "geonameId": 1276204
+            },
+            {
+              "name": "Pimpri-Chinchwad",
+              "lat": 18.61867,
+              "lng": 73.80375,
+              "pincode": "",
+              "geonameId": 7626690
+            },
+            {
+              "name": "Pimpri",
+              "lat": 18.62292,
+              "lng": 73.80696,
+              "pincode": "",
+              "geonameId": 1259652
+            },
+            {
+              "name": "Kharakvasla",
+              "lat": 18.43997,
+              "lng": 73.77545,
+              "pincode": "",
+              "geonameId": 1266966
+            },
+            {
+              "name": "Khadki",
+              "lat": 18.5635,
+              "lng": 73.85205,
+              "pincode": "",
+              "geonameId": 1267195
+            },
+            {
+              "name": "Vagholi",
+              "lat": 18.5823,
+              "lng": 73.98301,
+              "pincode": "",
+              "geonameId": 1253557
+            },
+            {
+              "name": "Pirangut",
+              "lat": 18.5084,
+              "lng": 73.68924,
+              "pincode": "",
+              "geonameId": 1259542
+            },
+            {
+              "name": "Lohogaon",
+              "lat": 18.59921,
+              "lng": 73.92701,
+              "pincode": "",
+              "geonameId": 1264816
+            },
+            {
+              "name": "Hinjawadi",
+              "lat": 18.59342,
+              "lng": 73.72985,
+              "pincode": "",
+              "geonameId": 7289823
+            }
+          ]
+        },
+        {
+          "cityId": "nagpur",
+          "name": "Nagpur",
+          "aliases": [],
+          "lat": 21.14631,
+          "lng": 79.08491,
+          "geonameId": 1262180,
+          "targetHospitalCount": 4,
+          "localities": [
+            {
+              "name": "Sakkardāra",
+              "lat": 21.12552,
+              "lng": 79.10941,
+              "pincode": "",
+              "geonameId": 1257721
+            },
+            {
+              "name": "Itwāri Bāzār",
+              "lat": 21.15524,
+              "lng": 79.11799,
+              "pincode": "",
+              "geonameId": 1269638
+            },
+            {
+              "name": "Dhantoli",
+              "lat": 21.1346,
+              "lng": 79.08232,
+              "pincode": "",
+              "geonameId": 1272910
+            },
+            {
+              "name": "Sadar Bāzār",
+              "lat": 21.21651,
+              "lng": 79.20002,
+              "pincode": "",
+              "geonameId": 10469720
+            },
+            {
+              "name": "Indora Bāzār",
+              "lat": 21.17704,
+              "lng": 79.10197,
+              "pincode": "",
+              "geonameId": 10469746
+            },
+            {
+              "name": "Kastūrbānagar",
+              "lat": 21.18594,
+              "lng": 79.08966,
+              "pincode": "",
+              "geonameId": 10469747
+            },
+            {
+              "name": "Jarīpatka",
+              "lat": 21.17926,
+              "lng": 79.09226,
+              "pincode": "",
+              "geonameId": 10469748
+            },
+            {
+              "name": "Indora",
+              "lat": 21.18248,
+              "lng": 79.09861,
+              "pincode": "",
+              "geonameId": 10469749
+            },
+            {
+              "name": "Beramjītown",
+              "lat": 21.17283,
+              "lng": 79.08252,
+              "pincode": "",
+              "geonameId": 10469752
+            },
+            {
+              "name": "Seminary Hill Colony",
+              "lat": 21.16185,
+              "lng": 79.05344,
+              "pincode": "",
+              "geonameId": 10469758
+            },
+            {
+              "name": "Gaddīgodām",
+              "lat": 21.16003,
+              "lng": 79.08436,
+              "pincode": "",
+              "geonameId": 10469760
+            },
+            {
+              "name": "Mohannagar",
+              "lat": 21.15703,
+              "lng": 79.08655,
+              "pincode": "",
+              "geonameId": 10469761
+            }
+          ]
+        },
+        {
+          "cityId": "nashik",
+          "name": "Nashik",
+          "aliases": [
+            "Nasik"
+          ],
+          "lat": 19.99727,
+          "lng": 73.79096,
+          "geonameId": 1261731,
+          "targetHospitalCount": 4,
+          "localities": [
+            {
+              "name": "Deolāli",
+              "lat": 19.94404,
+              "lng": 73.83441,
+              "pincode": "",
+              "geonameId": 1273232
+            },
+            {
+              "name": "Ozar",
+              "lat": 20.09473,
+              "lng": 73.92816,
+              "pincode": "",
+              "geonameId": 1261068
+            },
+            {
+              "name": "Bhagur",
+              "lat": 19.87599,
+              "lng": 73.83382,
+              "pincode": "",
+              "geonameId": 13353667
+            },
+            {
+              "name": "Eklahare",
+              "lat": 19.98013,
+              "lng": 73.88231,
+              "pincode": "",
+              "geonameId": 13353658
+            },
+            {
+              "name": "Vilholi",
+              "lat": 19.92328,
+              "lng": 73.71726,
+              "pincode": "",
+              "geonameId": 13353641
+            },
+            {
+              "name": "Sansari",
+              "lat": 19.90576,
+              "lng": 73.8401,
+              "pincode": "",
+              "geonameId": 13353634
+            },
+            {
+              "name": "Samangaon",
+              "lat": 19.9683,
+              "lng": 73.87556,
+              "pincode": "",
+              "geonameId": 13353629
+            },
+            {
+              "name": "Talegaon",
+              "lat": 20.14331,
+              "lng": 73.81872,
+              "pincode": "",
+              "geonameId": 1255137
+            },
+            {
+              "name": "Shinde",
+              "lat": 19.91656,
+              "lng": 73.89705,
+              "pincode": "",
+              "geonameId": 1256510
+            },
+            {
+              "name": "Mahirāvani",
+              "lat": 19.96776,
+              "lng": 73.66314,
+              "pincode": "",
+              "geonameId": 1264372
+            },
+            {
+              "name": "Girnāre",
+              "lat": 20.07405,
+              "lng": 73.66188,
+              "pincode": "",
+              "geonameId": 1271168
+            },
+            {
+              "name": "Gangāpur",
+              "lat": 20.02959,
+              "lng": 73.71559,
+              "pincode": "",
+              "geonameId": 1271678
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "stateCode": "KA",
+      "name": "Karnataka",
+      "type": "state",
+      "targetHospitalCount": 20,
+      "cities": [
+        {
+          "cityId": "bengaluru",
+          "name": "Bengaluru",
+          "aliases": [
+            "Bangalore"
+          ],
+          "lat": 12.97194,
+          "lng": 77.59369,
+          "geonameId": 1277333,
+          "targetHospitalCount": 12,
+          "localities": [
+            {
+              "name": "Yesvantpur",
+              "lat": 13.02365,
+              "lng": 77.55342,
+              "pincode": "",
+              "geonameId": 1252722
+            },
+            {
+              "name": "Attigupe",
+              "lat": 12.95532,
+              "lng": 77.53307,
+              "pincode": "",
+              "geonameId": 6619372
+            },
+            {
+              "name": "Marathahalli Village",
+              "lat": 12.95363,
+              "lng": 77.69759,
+              "pincode": "",
+              "geonameId": 6690279
+            },
+            {
+              "name": "Jayaprakash Narayan Nagar",
+              "lat": 12.912,
+              "lng": 77.593,
+              "pincode": "",
+              "geonameId": 9794292
+            },
+            {
+              "name": "Shidedhalli",
+              "lat": 13.06459,
+              "lng": 77.49455,
+              "pincode": "",
+              "geonameId": 10853368
+            },
+            {
+              "name": "Nāgasandra",
+              "lat": 13.03855,
+              "lng": 77.49881,
+              "pincode": "",
+              "geonameId": 10853372
+            },
+            {
+              "name": "Chik-Biderkal",
+              "lat": 13.04963,
+              "lng": 77.48663,
+              "pincode": "",
+              "geonameId": 10853374
+            },
+            {
+              "name": "Dod-Biderkal",
+              "lat": 13.03422,
+              "lng": 77.49456,
+              "pincode": "",
+              "geonameId": 10853377
+            },
+            {
+              "name": "Handrihalli",
+              "lat": 13.00809,
+              "lng": 77.48341,
+              "pincode": "",
+              "geonameId": 10853441
+            },
+            {
+              "name": "Nāgavara",
+              "lat": 13.03656,
+              "lng": 77.62179,
+              "pincode": "",
+              "geonameId": 10854619
+            },
+            {
+              "name": "Kaudenhalli",
+              "lat": 13.01967,
+              "lng": 77.67868,
+              "pincode": "",
+              "geonameId": 10854652
+            },
+            {
+              "name": "Yerranapālya",
+              "lat": 13.01478,
+              "lng": 77.67201,
+              "pincode": "",
+              "geonameId": 10854653
+            }
+          ]
+        },
+        {
+          "cityId": "mysuru",
+          "name": "Mysuru",
+          "aliases": [
+            "Mysore"
+          ],
+          "lat": 12.29791,
+          "lng": 76.63925,
+          "geonameId": 1262321,
+          "targetHospitalCount": 4,
+          "localities": [
+            {
+              "name": "Vānivilāsa Puram",
+              "lat": 12.32826,
+              "lng": 76.63287,
+              "pincode": "",
+              "geonameId": 1253439
+            },
+            {
+              "name": "Narasimharaja Puram",
+              "lat": 12.32483,
+              "lng": 76.6637,
+              "pincode": "",
+              "geonameId": 1261846
+            },
+            {
+              "name": "Chāmundi Puram",
+              "lat": 12.26667,
+              "lng": 76.68333,
+              "pincode": "",
+              "geonameId": 1274812
+            },
+            {
+              "name": "Doddā Holegere",
+              "lat": 12.28833,
+              "lng": 76.64121,
+              "pincode": "",
+              "geonameId": 10896949
+            },
+            {
+              "name": "Nazarābād",
+              "lat": 12.31573,
+              "lng": 76.66665,
+              "pincode": "",
+              "geonameId": 10896985
+            },
+            {
+              "name": "Kannegaudana Koppal",
+              "lat": 12.29869,
+              "lng": 76.63512,
+              "pincode": "",
+              "geonameId": 10896989
+            },
+            {
+              "name": "Chāmarājāpura",
+              "lat": 12.29748,
+              "lng": 76.64477,
+              "pincode": "",
+              "geonameId": 10896991
+            },
+            {
+              "name": "Shrīrangapattana",
+              "lat": 12.42264,
+              "lng": 76.68439,
+              "pincode": "",
+              "geonameId": 1256421
+            },
+            {
+              "name": "Hinakallu",
+              "lat": 12.33042,
+              "lng": 76.60213,
+              "pincode": "",
+              "geonameId": 10896954
+            },
+            {
+              "name": "Hutagalli",
+              "lat": 12.34172,
+              "lng": 76.58629,
+              "pincode": "",
+              "geonameId": 10896944
+            },
+            {
+              "name": "Srirampura",
+              "lat": 12.25488,
+              "lng": 76.62152,
+              "pincode": "",
+              "geonameId": 13353458
+            },
+            {
+              "name": "Elivāla",
+              "lat": 12.35776,
+              "lng": 76.54072,
+              "pincode": "",
+              "geonameId": 1272066
+            }
+          ]
+        },
+        {
+          "cityId": "mangaluru",
+          "name": "Mangaluru",
+          "aliases": [
+            "Mangalore"
+          ],
+          "lat": 12.91723,
+          "lng": 74.85603,
+          "geonameId": 1263780,
+          "targetHospitalCount": 4,
+          "localities": [
+            {
+              "name": "Attāvara",
+              "lat": 12.86035,
+              "lng": 74.84835,
+              "pincode": "",
+              "geonameId": 10846377
+            },
+            {
+              "name": "Ullal",
+              "lat": 12.80569,
+              "lng": 74.86058,
+              "pincode": "",
+              "geonameId": 1253888
+            },
+            {
+              "name": "Sōmēshvara",
+              "lat": 12.80351,
+              "lng": 74.86472,
+              "pincode": "",
+              "geonameId": 10846361
+            },
+            {
+              "name": "Kōtekāra",
+              "lat": 12.7929,
+              "lng": 74.87217,
+              "pincode": "",
+              "geonameId": 10846354
+            },
+            {
+              "name": "Pudu",
+              "lat": 12.86667,
+              "lng": 74.96726,
+              "pincode": "",
+              "geonameId": 10846518
+            },
+            {
+              "name": "Manjanādi",
+              "lat": 12.78275,
+              "lng": 74.89788,
+              "pincode": "",
+              "geonameId": 10846344
+            },
+            {
+              "name": "Bajpe",
+              "lat": 12.98029,
+              "lng": 74.88318,
+              "pincode": "",
+              "geonameId": 10846419
+            },
+            {
+              "name": "Talpādi",
+              "lat": 12.766,
+              "lng": 74.88937,
+              "pincode": "",
+              "geonameId": 10846337
+            },
+            {
+              "name": "Mūdashedde",
+              "lat": 12.93444,
+              "lng": 74.89215,
+              "pincode": "",
+              "geonameId": 10846408
+            },
+            {
+              "name": "Tokūru",
+              "lat": 12.96384,
+              "lng": 74.83803,
+              "pincode": "",
+              "geonameId": 10846415
+            },
+            {
+              "name": "Tālipādi",
+              "lat": 13.06648,
+              "lng": 74.85429,
+              "pincode": "",
+              "geonameId": 10846189
+            },
+            {
+              "name": "Badagal Ulipādi",
+              "lat": 12.95206,
+              "lng": 74.95815,
+              "pincode": "",
+              "geonameId": 10846439
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "stateCode": "GJ",
+      "name": "Gujarat",
+      "type": "state",
+      "targetHospitalCount": 15,
+      "cities": [
+        {
+          "cityId": "ahmedabad",
+          "name": "Ahmedabad",
+          "aliases": [],
+          "lat": 23.02579,
+          "lng": 72.58727,
+          "geonameId": 1279233,
+          "targetHospitalCount": 6,
+          "localities": [
+            {
+              "name": "Bopal",
+              "lat": 23.03341,
+              "lng": 72.46723,
+              "pincode": "",
+              "geonameId": 13157139
+            },
+            {
+              "name": "Sarkhej",
+              "lat": 22.98297,
+              "lng": 72.50196,
+              "pincode": "",
+              "geonameId": 1257149
+            },
+            {
+              "name": "Singarva",
+              "lat": 23.02288,
+              "lng": 72.69737,
+              "pincode": "",
+              "geonameId": 13157102
+            },
+            {
+              "name": "Adalaj",
+              "lat": 23.16453,
+              "lng": 72.58107,
+              "pincode": "",
+              "geonameId": 1279373
+            },
+            {
+              "name": "Chiloda",
+              "lat": 23.10266,
+              "lng": 72.66164,
+              "pincode": "",
+              "geonameId": 13157087
+            },
+            {
+              "name": "Nandej",
+              "lat": 22.89558,
+              "lng": 72.67916,
+              "pincode": "",
+              "geonameId": 13157085
+            },
+            {
+              "name": "Ahmadabad Cantonment",
+              "lat": 23.04768,
+              "lng": 72.60987,
+              "pincode": "",
+              "geonameId": 13157075
+            },
+            {
+              "name": "Bhat",
+              "lat": 23.10291,
+              "lng": 72.63603,
+              "pincode": "",
+              "geonameId": 13157069
+            },
+            {
+              "name": "Naroda",
+              "lat": 23.07041,
+              "lng": 72.65702,
+              "pincode": "",
+              "geonameId": 1261768
+            },
+            {
+              "name": "Wānch",
+              "lat": 22.94251,
+              "lng": 72.68984,
+              "pincode": "",
+              "geonameId": 1252972
+            },
+            {
+              "name": "Sātej",
+              "lat": 23.10802,
+              "lng": 72.47534,
+              "pincode": "",
+              "geonameId": 1257049
+            },
+            {
+              "name": "Sābarmatī",
+              "lat": 23.08333,
+              "lng": 72.66667,
+              "pincode": "",
+              "geonameId": 1257921
+            }
+          ]
+        },
+        {
+          "cityId": "surat",
+          "name": "Surat",
+          "aliases": [],
+          "lat": 21.19594,
+          "lng": 72.83023,
+          "geonameId": 1255364,
+          "targetHospitalCount": 5,
+          "localities": [
+            {
+              "name": "Salabatpura",
+              "lat": 21.16667,
+              "lng": 72.83333,
+              "pincode": "",
+              "geonameId": 1257664
+            },
+            {
+              "name": "Kansad",
+              "lat": 21.07466,
+              "lng": 72.87888,
+              "pincode": "",
+              "geonameId": 13157136
+            },
+            {
+              "name": "Sachīn",
+              "lat": 21.08718,
+              "lng": 72.88153,
+              "pincode": "",
+              "geonameId": 1257901
+            },
+            {
+              "name": "Kadodara",
+              "lat": 21.1616,
+              "lng": 72.9623,
+              "pincode": "",
+              "geonameId": 9072777
+            },
+            {
+              "name": "Chalthan",
+              "lat": 21.15421,
+              "lng": 72.96141,
+              "pincode": "",
+              "geonameId": 11186294
+            },
+            {
+              "name": "Amroli",
+              "lat": 21.25084,
+              "lng": 72.83878,
+              "pincode": "",
+              "geonameId": 1278707
+            },
+            {
+              "name": "Sayan",
+              "lat": 21.31977,
+              "lng": 72.88167,
+              "pincode": "",
+              "geonameId": 13100431
+            },
+            {
+              "name": "Kāthor",
+              "lat": 21.28854,
+              "lng": 72.9407,
+              "pincode": "",
+              "geonameId": 1267492
+            },
+            {
+              "name": "Utrān",
+              "lat": 21.23333,
+              "lng": 72.86667,
+              "pincode": "",
+              "geonameId": 1253640
+            },
+            {
+              "name": "Olpād",
+              "lat": 21.33649,
+              "lng": 72.75161,
+              "pincode": "",
+              "geonameId": 1261050
+            },
+            {
+              "name": "Mora",
+              "lat": 21.17829,
+              "lng": 72.65886,
+              "pincode": "",
+              "geonameId": 13157114
+            },
+            {
+              "name": "Ichchhapor",
+              "lat": 21.19307,
+              "lng": 72.73651,
+              "pincode": "",
+              "geonameId": 13157097
+            }
+          ]
+        },
+        {
+          "cityId": "vadodara",
+          "name": "Vadodara",
+          "aliases": [
+            "Baroda"
+          ],
+          "lat": 22.29941,
+          "lng": 73.20812,
+          "geonameId": 1253573,
+          "targetHospitalCount": 4,
+          "localities": [
+            {
+              "name": "Padra",
+              "lat": 22.2398,
+              "lng": 73.08451,
+              "pincode": "",
+              "geonameId": 1260911
+            },
+            {
+              "name": "Undera",
+              "lat": 22.34835,
+              "lng": 73.13313,
+              "pincode": "",
+              "geonameId": 13157125
+            },
+            {
+              "name": "Ranoli",
+              "lat": 22.40073,
+              "lng": 73.13539,
+              "pincode": "",
+              "geonameId": 13157094
+            },
+            {
+              "name": "Bajwa",
+              "lat": 22.36813,
+              "lng": 73.14062,
+              "pincode": "",
+              "geonameId": 13157086
+            },
+            {
+              "name": "Nandesari INA",
+              "lat": 22.40624,
+              "lng": 73.09517,
+              "pincode": "",
+              "geonameId": 13157041
+            },
+            {
+              "name": "Karachiya",
+              "lat": 22.37855,
+              "lng": 73.13276,
+              "pincode": "",
+              "geonameId": 13157073
+            },
+            {
+              "name": "Tarsali",
+              "lat": 22.25629,
+              "lng": 73.2167,
+              "pincode": "",
+              "geonameId": 13157046
+            },
+            {
+              "name": "Jawaharnagar",
+              "lat": 22.35829,
+              "lng": 73.13423,
+              "pincode": "",
+              "geonameId": 13157039
+            },
+            {
+              "name": "GSFC Complex INA",
+              "lat": 22.37262,
+              "lng": 73.15473,
+              "pincode": "",
+              "geonameId": 13157034
+            },
+            {
+              "name": "Petro-Chemical Complex INA",
+              "lat": 22.37549,
+              "lng": 73.11812,
+              "pincode": "",
+              "geonameId": 13157033
+            },
+            {
+              "name": "Vaghodia INA",
+              "lat": 22.29716,
+              "lng": 73.37998,
+              "pincode": "",
+              "geonameId": 13157028
+            },
+            {
+              "name": "Umeta",
+              "lat": 22.33272,
+              "lng": 73.05031,
+              "pincode": "",
+              "geonameId": 1253830
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "stateCode": "UK",
+      "name": "Uttarakhand",
+      "type": "state",
+      "targetHospitalCount": 10,
+      "cities": [
+        {
+          "cityId": "dehradun",
+          "name": "Dehradun",
+          "aliases": [
+            "Dehra Dun"
+          ],
+          "lat": 30.32443,
+          "lng": 78.03392,
+          "geonameId": 1273313,
+          "targetHospitalCount": 6,
+          "localities": [
+            {
+              "name": "Chāndmarīgaon",
+              "lat": 30.37132,
+              "lng": 78.01901,
+              "pincode": "",
+              "geonameId": 10322924
+            },
+            {
+              "name": "Changora",
+              "lat": 30.36421,
+              "lng": 78.01477,
+              "pincode": "",
+              "geonameId": 10322925
+            },
+            {
+              "name": "Jāmanwāla Uparla",
+              "lat": 30.3608,
+              "lng": 78.01129,
+              "pincode": "",
+              "geonameId": 10322926
+            },
+            {
+              "name": "Dākra",
+              "lat": 30.36373,
+              "lng": 78.04677,
+              "pincode": "",
+              "geonameId": 10322928
+            },
+            {
+              "name": "Anārwāla",
+              "lat": 30.36865,
+              "lng": 78.0633,
+              "pincode": "",
+              "geonameId": 10322929
+            },
+            {
+              "name": "Jākhan",
+              "lat": 30.36136,
+              "lng": 78.07394,
+              "pincode": "",
+              "geonameId": 10322940
+            },
+            {
+              "name": "Nayāgaon",
+              "lat": 30.3591,
+              "lng": 78.05583,
+              "pincode": "",
+              "geonameId": 10322941
+            },
+            {
+              "name": "Gandowala",
+              "lat": 30.35643,
+              "lng": 78.03862,
+              "pincode": "",
+              "geonameId": 10322942
+            },
+            {
+              "name": "Garhi",
+              "lat": 30.35532,
+              "lng": 78.02339,
+              "pincode": "",
+              "geonameId": 10322943
+            },
+            {
+              "name": "Tapkeshwar",
+              "lat": 30.3548,
+              "lng": 78.01627,
+              "pincode": "",
+              "geonameId": 10322944
+            },
+            {
+              "name": "Dāndi",
+              "lat": 30.35406,
+              "lng": 78.0315,
+              "pincode": "",
+              "geonameId": 10322945
+            },
+            {
+              "name": "Prempur Māfi",
+              "lat": 30.35215,
+              "lng": 78.00837,
+              "pincode": "",
+              "geonameId": 10322955
+            }
+          ]
+        },
+        {
+          "cityId": "haridwar",
+          "name": "Haridwar",
+          "aliases": [],
+          "lat": 29.94791,
+          "lng": 78.16025,
+          "geonameId": 1270351,
+          "targetHospitalCount": 4,
+          "localities": [
+            {
+              "name": "Rāīwāla Bara",
+              "lat": 30.01864,
+              "lng": 78.2293,
+              "pincode": "",
+              "geonameId": 1258942
+            },
+            {
+              "name": "Kankhal",
+              "lat": 29.92625,
+              "lng": 78.14802,
+              "pincode": "",
+              "geonameId": 1268029
+            },
+            {
+              "name": "Jwālāpur",
+              "lat": 29.92376,
+              "lng": 78.10819,
+              "pincode": "",
+              "geonameId": 1269117
+            },
+            {
+              "name": "Bahādrābād",
+              "lat": 29.91914,
+              "lng": 78.0444,
+              "pincode": "",
+              "geonameId": 1277837
+            },
+            {
+              "name": "Kālātīra",
+              "lat": 30.00839,
+              "lng": 77.98768,
+              "pincode": "",
+              "geonameId": 1441247
+            },
+            {
+              "name": "Tīro",
+              "lat": 30.00981,
+              "lng": 77.99595,
+              "pincode": "",
+              "geonameId": 1441248
+            },
+            {
+              "name": "Aurangabad",
+              "lat": 29.98434,
+              "lng": 78.00634,
+              "pincode": "",
+              "geonameId": 8986020
+            },
+            {
+              "name": "Tānda",
+              "lat": 29.98883,
+              "lng": 78.01174,
+              "pincode": "",
+              "geonameId": 10181082
+            },
+            {
+              "name": "Aneki Khurd",
+              "lat": 29.97564,
+              "lng": 78.01813,
+              "pincode": "",
+              "geonameId": 10181083
+            },
+            {
+              "name": "Aneki Kalān",
+              "lat": 29.9721,
+              "lng": 78.02204,
+              "pincode": "",
+              "geonameId": 10181088
+            },
+            {
+              "name": "Jhābarpur",
+              "lat": 29.96489,
+              "lng": 78.01015,
+              "pincode": "",
+              "geonameId": 10181089
+            },
+            {
+              "name": "Pūranpur",
+              "lat": 29.95645,
+              "lng": 78.00603,
+              "pincode": "",
+              "geonameId": 10181090
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "stateCode": "TN",
+      "name": "Tamil Nadu",
+      "type": "state",
+      "targetHospitalCount": 15,
+      "cities": [
+        {
+          "cityId": "chennai",
+          "name": "Chennai",
+          "aliases": [
+            "Madras"
+          ],
+          "lat": 13.08784,
+          "lng": 80.27847,
+          "geonameId": 1264527,
+          "targetHospitalCount": 8,
+          "localities": [
+            {
+              "name": "Alandur",
+              "lat": 13.0025,
+              "lng": 80.20611,
+              "pincode": "",
+              "geonameId": 1279064
+            },
+            {
+              "name": "Ullagaram",
+              "lat": 12.979,
+              "lng": 80.19703,
+              "pincode": "",
+              "geonameId": 1465826
+            },
+            {
+              "name": "Valasaravakkam",
+              "lat": 13.04394,
+              "lng": 80.17251,
+              "pincode": "",
+              "geonameId": 9972726
+            },
+            {
+              "name": "Perungudi",
+              "lat": 12.96095,
+              "lng": 80.24094,
+              "pincode": "",
+              "geonameId": 1465828
+            },
+            {
+              "name": "Palavakkam",
+              "lat": 12.9535,
+              "lng": 80.2572,
+              "pincode": "",
+              "geonameId": 9212571
+            },
+            {
+              "name": "Virugambakkam",
+              "lat": 13.04632,
+              "lng": 80.19131,
+              "pincode": "",
+              "geonameId": 1465809
+            },
+            {
+              "name": "Kotivakkam",
+              "lat": 12.97016,
+              "lng": 80.25769,
+              "pincode": "",
+              "geonameId": 1465829
+            },
+            {
+              "name": "Chetput",
+              "lat": 13.07,
+              "lng": 80.24083,
+              "pincode": "",
+              "geonameId": 1274394
+            },
+            {
+              "name": "Agaram",
+              "lat": 13.11,
+              "lng": 80.23333,
+              "pincode": "",
+              "geonameId": 1465576
+            },
+            {
+              "name": "Gāndhī Nagar",
+              "lat": 13.00639,
+              "lng": 80.25417,
+              "pincode": "",
+              "geonameId": 1271714
+            },
+            {
+              "name": "Thyagaraya Nagar",
+              "lat": 13.03944,
+              "lng": 80.24,
+              "pincode": "",
+              "geonameId": 1254011
+            },
+            {
+              "name": "Tiruvallikeni",
+              "lat": 13.055,
+              "lng": 80.27667,
+              "pincode": "",
+              "geonameId": 1254172
+            }
+          ]
+        },
+        {
+          "cityId": "coimbatore",
+          "name": "Coimbatore",
+          "aliases": [],
+          "lat": 11.00555,
+          "lng": 76.96612,
+          "geonameId": 1273865,
+          "targetHospitalCount": 4,
+          "localities": [
+            {
+              "name": "Pudūr",
+              "lat": 11.02167,
+              "lng": 77.00007,
+              "pincode": "",
+              "geonameId": 11488299
+            },
+            {
+              "name": "Vellālapālaiyam",
+              "lat": 10.97486,
+              "lng": 77.02677,
+              "pincode": "",
+              "geonameId": 11557900
+            },
+            {
+              "name": "Idaiyapālaiyam",
+              "lat": 10.97402,
+              "lng": 77.0293,
+              "pincode": "",
+              "geonameId": 11557950
+            },
+            {
+              "name": "Sukrawarpet",
+              "lat": 10.99954,
+              "lng": 76.95635,
+              "pincode": "",
+              "geonameId": 11695377
+            },
+            {
+              "name": "Coimbatore Bazaar",
+              "lat": 10.99306,
+              "lng": 76.95977,
+              "pincode": "",
+              "geonameId": 12902812
+            },
+            {
+              "name": "Kurichchi",
+              "lat": 10.96085,
+              "lng": 76.97379,
+              "pincode": "",
+              "geonameId": 11500546
+            },
+            {
+              "name": "Kuniyamuttūr",
+              "lat": 10.96376,
+              "lng": 76.95254,
+              "pincode": "",
+              "geonameId": 11500547
+            },
+            {
+              "name": "Idaiyarpālaiyam",
+              "lat": 11.03937,
+              "lng": 76.92369,
+              "pincode": "",
+              "geonameId": 11461652
+            },
+            {
+              "name": "Vadavalli",
+              "lat": 11.02472,
+              "lng": 76.8973,
+              "pincode": "",
+              "geonameId": 11185892
+            },
+            {
+              "name": "Kālappatti",
+              "lat": 11.07937,
+              "lng": 77.03709,
+              "pincode": "",
+              "geonameId": 11488244
+            },
+            {
+              "name": "Tudiyalūr",
+              "lat": 11.08159,
+              "lng": 76.94464,
+              "pincode": "",
+              "geonameId": 1254136
+            },
+            {
+              "name": "Srvanampatti",
+              "lat": 11.07643,
+              "lng": 77.00449,
+              "pincode": "",
+              "geonameId": 11488243
+            }
+          ]
+        },
+        {
+          "cityId": "madurai",
+          "name": "Madurai",
+          "aliases": [],
+          "lat": 9.919,
+          "lng": 78.11953,
+          "geonameId": 1264521,
+          "targetHospitalCount": 3,
+          "localities": [
+            {
+              "name": "Avaniyāpuram",
+              "lat": 9.88179,
+              "lng": 78.11255,
+              "pincode": "",
+              "geonameId": 11664565
+            },
+            {
+              "name": "Ānaiyūr",
+              "lat": 9.96152,
+              "lng": 78.1118,
+              "pincode": "",
+              "geonameId": 11664525
+            },
+            {
+              "name": "Tirupparangunram",
+              "lat": 9.88151,
+              "lng": 78.07306,
+              "pincode": "",
+              "geonameId": 1254356
+            },
+            {
+              "name": "Melmadai",
+              "lat": 9.92638,
+              "lng": 78.15028,
+              "pincode": "",
+              "geonameId": 11664489
+            },
+            {
+              "name": "Kannānendal",
+              "lat": 9.96487,
+              "lng": 78.14159,
+              "pincode": "",
+              "geonameId": 11664532
+            },
+            {
+              "name": "Vilāngudi",
+              "lat": 9.94578,
+              "lng": 78.09352,
+              "pincode": "",
+              "geonameId": 11664517
+            },
+            {
+              "name": "Vandiyūr",
+              "lat": 9.90917,
+              "lng": 78.16088,
+              "pincode": "",
+              "geonameId": 11664494
+            },
+            {
+              "name": "Anuppānadi",
+              "lat": 9.90396,
+              "lng": 78.14326,
+              "pincode": "",
+              "geonameId": 11664493
+            },
+            {
+              "name": "Nāyanakulam",
+              "lat": 9.96115,
+              "lng": 78.13715,
+              "pincode": "",
+              "geonameId": 11664530
+            },
+            {
+              "name": "Paravai",
+              "lat": 9.96453,
+              "lng": 78.0667,
+              "pincode": "",
+              "geonameId": 11184590
+            },
+            {
+              "name": "Tiruppālai",
+              "lat": 9.97792,
+              "lng": 78.13294,
+              "pincode": "",
+              "geonameId": 11664417
+            },
+            {
+              "name": "Pudukkottai",
+              "lat": 9.93731,
+              "lng": 78.05325,
+              "pincode": "",
+              "geonameId": 11664510
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "stateCode": "TG",
+      "name": "Telangana",
+      "type": "state",
+      "targetHospitalCount": 10,
+      "cities": [
+        {
+          "cityId": "hyderabad",
+          "name": "Hyderabad",
+          "aliases": [],
+          "lat": 17.38405,
+          "lng": 78.45636,
+          "geonameId": 1269843,
+          "targetHospitalCount": 8,
+          "localities": [
+            {
+              "name": "Rāniganj",
+              "lat": 17.42841,
+              "lng": 78.49361,
+              "pincode": "",
+              "geonameId": 10524295
+            },
+            {
+              "name": "Kakaguda",
+              "lat": 17.45948,
+              "lng": 78.50465,
+              "pincode": "",
+              "geonameId": 6690107
+            },
+            {
+              "name": "Kumārwādi",
+              "lat": 17.34589,
+              "lng": 78.49605,
+              "pincode": "",
+              "geonameId": 10524226
+            },
+            {
+              "name": "Gaulipura",
+              "lat": 17.34475,
+              "lng": 78.48887,
+              "pincode": "",
+              "geonameId": 10524227
+            },
+            {
+              "name": "Aliābād",
+              "lat": 17.34555,
+              "lng": 78.4729,
+              "pincode": "",
+              "geonameId": 10524228
+            },
+            {
+              "name": "Tādbund Hyderābād",
+              "lat": 17.34511,
+              "lng": 78.45389,
+              "pincode": "",
+              "geonameId": 10524229
+            },
+            {
+              "name": "Jahānnuma",
+              "lat": 17.34056,
+              "lng": 78.46329,
+              "pincode": "",
+              "geonameId": 10524230
+            },
+            {
+              "name": "Chandūlāl Bārādari",
+              "lat": 17.34952,
+              "lng": 78.46153,
+              "pincode": "",
+              "geonameId": 10524231
+            },
+            {
+              "name": "Mushīrganj",
+              "lat": 17.34997,
+              "lng": 78.46936,
+              "pincode": "",
+              "geonameId": 10524232
+            },
+            {
+              "name": "Kāmātipura",
+              "lat": 17.35515,
+              "lng": 78.45975,
+              "pincode": "",
+              "geonameId": 10524233
+            },
+            {
+              "name": "Mughalpura",
+              "lat": 17.35398,
+              "lng": 78.47808,
+              "pincode": "",
+              "geonameId": 10524234
+            },
+            {
+              "name": "Sultānshāhi",
+              "lat": 17.35136,
+              "lng": 78.48653,
+              "pincode": "",
+              "geonameId": 10524235
+            }
+          ]
+        },
+        {
+          "cityId": "warangal",
+          "name": "Warangal",
+          "aliases": [],
+          "lat": 18,
+          "lng": 79.58333,
+          "geonameId": 1252948,
+          "targetHospitalCount": 2,
+          "localities": [
+            {
+              "name": "Waddapalli",
+              "lat": 18.00115,
+              "lng": 79.53189,
+              "pincode": "",
+              "geonameId": 10973310
+            },
+            {
+              "name": "Bhīmavaram",
+              "lat": 18.0299,
+              "lng": 79.5391,
+              "pincode": "",
+              "geonameId": 10973307
+            },
+            {
+              "name": "Guntur",
+              "lat": 17.9962,
+              "lng": 79.64449,
+              "pincode": "",
+              "geonameId": 10483793
+            },
+            {
+              "name": "Gorrakunta",
+              "lat": 17.97621,
+              "lng": 79.64496,
+              "pincode": "",
+              "geonameId": 10483781
+            },
+            {
+              "name": "Kadipikonda",
+              "lat": 17.96371,
+              "lng": 79.50976,
+              "pincode": "",
+              "geonameId": 10482944
+            },
+            {
+              "name": "Mamnūr",
+              "lat": 17.90919,
+              "lng": 79.59262,
+              "pincode": "",
+              "geonameId": 10483704
+            },
+            {
+              "name": "Mathwāda",
+              "lat": 17.98362,
+              "lng": 79.60087,
+              "pincode": "",
+              "geonameId": 1263357
+            },
+            {
+              "name": "Kāzīpet",
+              "lat": 17.97764,
+              "lng": 79.53074,
+              "pincode": "",
+              "geonameId": 1267354
+            },
+            {
+              "name": "Hasanparti",
+              "lat": 18.07036,
+              "lng": 79.5223,
+              "pincode": "",
+              "geonameId": 1270254
+            },
+            {
+              "name": "Hanamkonda",
+              "lat": 18.01009,
+              "lng": 79.56936,
+              "pincode": "",
+              "geonameId": 1270444
+            },
+            {
+              "name": "Chintalpalli",
+              "lat": 17.90905,
+              "lng": 79.71564,
+              "pincode": "",
+              "geonameId": 1274130
+            },
+            {
+              "name": "Kanta",
+              "lat": 18.14286,
+              "lng": 79.56461,
+              "pincode": "",
+              "geonameId": 8439759
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "stateCode": "WB",
+      "name": "West Bengal",
+      "type": "state",
+      "targetHospitalCount": 10,
+      "cities": [
+        {
+          "cityId": "kolkata",
+          "name": "Kolkata",
+          "aliases": [
+            "Calcutta"
+          ],
+          "lat": 22.56263,
+          "lng": 88.36304,
+          "geonameId": 1275004,
+          "targetHospitalCount": 7,
+          "localities": [
+            {
+              "name": "Baranagar",
+              "lat": 22.64132,
+              "lng": 88.37727,
+              "pincode": "",
+              "geonameId": 1277082
+            },
+            {
+              "name": "Bara Bazar",
+              "lat": 22.56667,
+              "lng": 88.35,
+              "pincode": "",
+              "geonameId": 1277155
+            },
+            {
+              "name": "Watganj",
+              "lat": 22.53333,
+              "lng": 88.31667,
+              "pincode": "",
+              "geonameId": 1252900
+            },
+            {
+              "name": "Tangra",
+              "lat": 22.55,
+              "lng": 88.38333,
+              "pincode": "",
+              "geonameId": 1254982
+            },
+            {
+              "name": "Sibpur",
+              "lat": 22.56667,
+              "lng": 88.31667,
+              "pincode": "",
+              "geonameId": 1256390
+            },
+            {
+              "name": "Salkhia",
+              "lat": 22.58333,
+              "lng": 88.35,
+              "pincode": "",
+              "geonameId": 1257604
+            },
+            {
+              "name": "Pātipukur",
+              "lat": 22.6,
+              "lng": 88.4,
+              "pincode": "",
+              "geonameId": 1260101
+            },
+            {
+              "name": "Nārikeldānga",
+              "lat": 22.56667,
+              "lng": 88.38333,
+              "pincode": "",
+              "geonameId": 1261792
+            },
+            {
+              "name": "Liluāh",
+              "lat": 22.61951,
+              "lng": 88.33104,
+              "pincode": "",
+              "geonameId": 1264917
+            },
+            {
+              "name": "Kidderpore",
+              "lat": 22.53333,
+              "lng": 88.31667,
+              "pincode": "",
+              "geonameId": 1266572
+            },
+            {
+              "name": "Jinjirpul",
+              "lat": 22.51667,
+              "lng": 88.3,
+              "pincode": "",
+              "geonameId": 1268899
+            },
+            {
+              "name": "Hastings",
+              "lat": 22.55,
+              "lng": 88.33333,
+              "pincode": "",
+              "geonameId": 1270236
+            }
+          ]
+        },
+        {
+          "cityId": "siliguri",
+          "name": "Siliguri",
+          "aliases": [],
+          "lat": 26.71004,
+          "lng": 88.42851,
+          "geonameId": 1256525,
+          "targetHospitalCount": 3,
+          "localities": [
+            {
+              "name": "Bagdogra",
+              "lat": 26.69929,
+              "lng": 88.31177,
+              "pincode": "",
+              "geonameId": 1277897
+            },
+            {
+              "name": "Phansidewa Hat",
+              "lat": 26.58644,
+              "lng": 88.36804,
+              "pincode": "",
+              "geonameId": 1259803
+            },
+            {
+              "name": "Panchanai",
+              "lat": 26.73482,
+              "lng": 88.40369,
+              "pincode": "",
+              "geonameId": 1260589
+            },
+            {
+              "name": "Mātigara",
+              "lat": 26.72298,
+              "lng": 88.38063,
+              "pincode": "",
+              "geonameId": 1263353
+            },
+            {
+              "name": "Khaprail",
+              "lat": 26.77233,
+              "lng": 88.31564,
+              "pincode": "",
+              "geonameId": 1266993
+            },
+            {
+              "name": "Khairāni",
+              "lat": 26.7915,
+              "lng": 88.40093,
+              "pincode": "",
+              "geonameId": 1267172
+            },
+            {
+              "name": "Binnāguri",
+              "lat": 26.67708,
+              "lng": 88.48144,
+              "pincode": "",
+              "geonameId": 1275550
+            },
+            {
+              "name": "Barābhīta",
+              "lat": 26.71667,
+              "lng": 88.31667,
+              "pincode": "",
+              "geonameId": 1277153
+            },
+            {
+              "name": "Ambari",
+              "lat": 26.64458,
+              "lng": 88.50576,
+              "pincode": "",
+              "geonameId": 8985711
+            },
+            {
+              "name": "Teesta",
+              "lat": 26.77204,
+              "lng": 88.58069,
+              "pincode": "",
+              "geonameId": 9036484
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "stateCode": "KL",
+      "name": "Kerala",
+      "type": "state",
+      "targetHospitalCount": 10,
+      "cities": [
+        {
+          "cityId": "kochi",
+          "name": "Kochi",
+          "aliases": [
+            "Cochin"
+          ],
+          "lat": 9.93988,
+          "lng": 76.26022,
+          "geonameId": 1273874,
+          "targetHospitalCount": 5,
+          "localities": [
+            {
+              "name": "Kalamassery",
+              "lat": 10.0614,
+              "lng": 76.32631,
+              "pincode": "",
+              "geonameId": 10630431
+            },
+            {
+              "name": "Kumbalangy",
+              "lat": 9.87977,
+              "lng": 76.28353,
+              "pincode": "",
+              "geonameId": 7731699
+            },
+            {
+              "name": "Kanayannur",
+              "lat": 9.96667,
+              "lng": 76.26667,
+              "pincode": "",
+              "geonameId": 12501153
+            },
+            {
+              "name": "Tripunittura",
+              "lat": 9.94283,
+              "lng": 76.33331,
+              "pincode": "",
+              "geonameId": 1254170
+            },
+            {
+              "name": "Vazhakkala",
+              "lat": 10.01239,
+              "lng": 76.32633,
+              "pincode": "",
+              "geonameId": 13353582
+            },
+            {
+              "name": "Maradu",
+              "lat": 9.93653,
+              "lng": 76.32382,
+              "pincode": "",
+              "geonameId": 11185833
+            },
+            {
+              "name": "Manakunnam",
+              "lat": 9.8857,
+              "lng": 76.37328,
+              "pincode": "",
+              "geonameId": 13353566
+            },
+            {
+              "name": "Aroor",
+              "lat": 9.8694,
+              "lng": 76.30498,
+              "pincode": "",
+              "geonameId": 10628607
+            },
+            {
+              "name": "Elūr",
+              "lat": 10.06667,
+              "lng": 76.28333,
+              "pincode": "",
+              "geonameId": 1272052
+            },
+            {
+              "name": "Cheranellūr",
+              "lat": 10.05428,
+              "lng": 76.2896,
+              "pincode": "",
+              "geonameId": 11463731
+            },
+            {
+              "name": "Kumbalam",
+              "lat": 9.9063,
+              "lng": 76.31127,
+              "pincode": "",
+              "geonameId": 10627510
+            },
+            {
+              "name": "Ezhupunna",
+              "lat": 9.8211,
+              "lng": 76.29982,
+              "pincode": "",
+              "geonameId": 13353544
+            }
+          ]
+        },
+        {
+          "cityId": "thiruvananthapuram",
+          "name": "Thiruvananthapuram",
+          "aliases": [
+            "Trivandrum"
+          ],
+          "lat": 8.4855,
+          "lng": 76.94924,
+          "geonameId": 1254163,
+          "targetHospitalCount": 3,
+          "localities": [
+            {
+              "name": "Palayam",
+              "lat": 8.48333,
+              "lng": 76.91667,
+              "pincode": "",
+              "geonameId": 1260745
+            },
+            {
+              "name": "Chalai",
+              "lat": 8.48333,
+              "lng": 76.91667,
+              "pincode": "",
+              "geonameId": 1274878
+            },
+            {
+              "name": "Pettah",
+              "lat": 8.4954,
+              "lng": 76.93051,
+              "pincode": "",
+              "geonameId": 10630432
+            },
+            {
+              "name": "Chacka",
+              "lat": 8.49479,
+              "lng": 76.91861,
+              "pincode": "",
+              "geonameId": 12495488
+            },
+            {
+              "name": "Neyyāttinkara",
+              "lat": 8.39854,
+              "lng": 77.08586,
+              "pincode": "",
+              "geonameId": 1261470
+            },
+            {
+              "name": "Nedumangād",
+              "lat": 8.60267,
+              "lng": 77.00139,
+              "pincode": "",
+              "geonameId": 1261553
+            },
+            {
+              "name": "Pallichal",
+              "lat": 8.44976,
+              "lng": 77.02573,
+              "pincode": "",
+              "geonameId": 13353583
+            },
+            {
+              "name": "Vattiyūrkāvu",
+              "lat": 8.52469,
+              "lng": 76.98886,
+              "pincode": "",
+              "geonameId": 11487540
+            },
+            {
+              "name": "Kudappanakkunnu",
+              "lat": 8.55142,
+              "lng": 76.96079,
+              "pincode": "",
+              "geonameId": 13353571
+            },
+            {
+              "name": "Kalliyoor",
+              "lat": 8.43128,
+              "lng": 77.01285,
+              "pincode": "",
+              "geonameId": 13353570
+            },
+            {
+              "name": "Athiyannur",
+              "lat": 8.393,
+              "lng": 77.06371,
+              "pincode": "",
+              "geonameId": 13353569
+            },
+            {
+              "name": "Kulathummal",
+              "lat": 8.5073,
+              "lng": 77.08145,
+              "pincode": "",
+              "geonameId": 13353568
+            }
+          ]
+        },
+        {
+          "cityId": "kozhikode",
+          "name": "Kozhikode",
+          "aliases": [
+            "Calicut"
+          ],
+          "lat": 11.24802,
+          "lng": 75.7804,
+          "geonameId": 1265873,
+          "targetHospitalCount": 2,
+          "localities": [
+            {
+              "name": "Nagaram",
+              "lat": 11.2556,
+              "lng": 75.78171,
+              "pincode": "",
+              "geonameId": 10929663
+            },
+            {
+              "name": "Azhinjilam",
+              "lat": 11.20021,
+              "lng": 75.86696,
+              "pincode": "",
+              "geonameId": 11071409
+            },
+            {
+              "name": "Beypore",
+              "lat": 11.17151,
+              "lng": 75.80611,
+              "pincode": "",
+              "geonameId": 1276378
+            },
+            {
+              "name": "Cheruvannur",
+              "lat": 11.19033,
+              "lng": 75.82833,
+              "pincode": "",
+              "geonameId": 13353585
+            },
+            {
+              "name": "Kunnamangalam",
+              "lat": 11.30459,
+              "lng": 75.87772,
+              "pincode": "",
+              "geonameId": 1265580
+            },
+            {
+              "name": "Olavanna",
+              "lat": 11.21836,
+              "lng": 75.83248,
+              "pincode": "",
+              "geonameId": 13353577
+            },
+            {
+              "name": "Kakkodi",
+              "lat": 11.31973,
+              "lng": 75.80146,
+              "pincode": "",
+              "geonameId": 13353574
+            },
+            {
+              "name": "Icchannūr",
+              "lat": 11.36148,
+              "lng": 75.77819,
+              "pincode": "",
+              "geonameId": 10929640
+            },
+            {
+              "name": "Vazhayur",
+              "lat": 11.21729,
+              "lng": 75.89987,
+              "pincode": "",
+              "geonameId": 13353562
+            },
+            {
+              "name": "Ramanattukara",
+              "lat": 11.17802,
+              "lng": 75.86892,
+              "pincode": "",
+              "geonameId": 10858989
+            },
+            {
+              "name": "Perumanna",
+              "lat": 11.2529,
+              "lng": 75.89059,
+              "pincode": "",
+              "geonameId": 10929726
+            },
+            {
+              "name": "Kuruvattūr",
+              "lat": 11.33609,
+              "lng": 75.83511,
+              "pincode": "",
+              "geonameId": 10929715
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

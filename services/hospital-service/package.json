@@ -7,15 +7,26 @@
     "start": "node src/server.js",
     "dev": "nodemon src/server.js",
     "seed:hospital": "node src/scripts/seedHospital.js",
-    "dev:seed": "npm run seed:hospital && npm run dev"
+    "migrate:pricing": "node src/scripts/migratePricing.js",
+    "migrate:ratings": "node src/scripts/migrateRatingSummaries.js",
+    "reconcile:ratings": "node src/scripts/reconcileRatings.js",
+    "validate:locations": "node src/scripts/validateIndianLocations.js",
+    "seed:demo:dry-run": "node src/scripts/seedDemo.js --dry-run",
+    "seed:demo": "node src/scripts/seedDemo.js",
+    "seed:demo:validate": "node src/scripts/validateDemoSeed.js",
+    "seed:demo:cleanup": "node src/scripts/cleanupDemoSeed.js",
+    "dev:seed": "npm run seed:hospital && npm run dev",
+    "test": "node --test --test-concurrency=1 tests/pricing.test.js tests/reviewsData.test.js tests/publicReviews.test.js tests/patientReviews.test.js tests/moderation.test.js tests/doctorRatings.test.js tests/doctorDashboardReviews.test.js tests/reviewSecurityAndValidation.test.js"
   },
   "dependencies": {
     "cors": "^2.8.5",
     "dotenv": "^16.4.7",
     "express": "^4.21.1",
     "helmet": "^8.0.0",
+    "jsonwebtoken": "^9.0.2",
     "mongoose": "^8.8.4",
-    "morgan": "^1.10.0"
+    "morgan": "^1.10.0",
+    "multer": "^2.5.0"
   },
   "devDependencies": {
     "nodemon": "^3.1.7"

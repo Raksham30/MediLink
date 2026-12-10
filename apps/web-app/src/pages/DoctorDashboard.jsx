@@ -1,7 +1,10 @@
 import React, { useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
+import { authFetch } from '../utils/api';
 import Navbar from '../components/Navbar';
 import CancellationModal from '../components/CancellationModal';
+import { DoctorReviewsDashboard } from '../components/reviews';
 import {
   Building2,
   Calendar,
@@ -21,7 +24,7 @@ const APPOINTMENT_API_URL = import.meta.env.VITE_APPOINTMENT_API_URL || 'http://
 const APPOINTMENTS_PREVIEW_COUNT = 5;
 
 export default function DoctorDashboard() {
-  const { user, accessToken } = useAuth();
+  const { user, accessToken, refreshAccessToken } = useAuth();
 
   const [hospital, setHospital] = useState(null);
   const [appointments, setAppointments] = useState([]);
@@ -57,7 +60,11 @@ export default function DoctorDashboard() {
     try {
       setLoadingAppointments(true);
       setAppointmentsError(null);
-      const res = await fetch(`${APPOINTMENT_API_URL}/api/appointments/doctor/${user.id}`);
+      const res = await authFetch(
+        `${APPOINTMENT_API_URL}/api/appointments/doctor/${user.id}`,
+        {},
+        { accessToken, refreshAccessToken }
+      );
       const data = await res.json();
       if (!res.ok) {
         throw new Error(data.message || 'Failed to load appointments');
@@ -136,6 +143,13 @@ export default function DoctorDashboard() {
                 Your current clinical facility assignment
               </p>
             </div>
+            <Link
+              to="/doctor/profile"
+              className="btn btn-outline-primary btn-sm"
+              style={{ textDecoration: 'none', marginLeft: 'auto' }}
+            >
+              Profile &amp; Verification
+            </Link>
           </div>
 
           {loadingHospital ? (
@@ -391,84 +405,122 @@ export default function DoctorDashboard() {
                       </td>
                       <td>
                         <div style={{ fontWeight: 600, color: 'var(--slate-800)' }}>
-                          {appt.patientName || 'Patient'}
+                          {appt.patientType === 'DEPENDENT'
+                            ? `Patient: ${appt.patientSnapshot?.fullName || appt.patientName || 'Patient'}`
+                            : appt.patientSnapshot?.fullName || appt.patientName || 'Patient'}
                         </div>
-                        <div style={{ fontSize: '0.75rem', color: 'var(--slate-400)' }}>
-                          ID: <span className="code-chip" style={{ fontSize: '0.7rem' }}>{appt.patientId}</span>
+                        {appt.patientType === 'DEPENDENT' && (
+                          <div style={{ fontSize: '0.75rem', color: 'var(--primary-800)', marginTop: '0.15rem', fontWeight: 600 }}>
+                            Booked by: {(appt.bookedByUserId || appt.patientId || '').slice(-6)} / Relationship:{' '}
+                            {appt.patientSnapshot?.relationship || 'Family'}
+                          </div>
+                        )}
+                        <div style={{ fontSize: '0.75rem', color: 'var(--slate-500)', marginTop: '0.15rem' }}>
+                          {appt.patientType === 'DEPENDENT' ? 'Family Booking' : 'Self Booking'}
+                          {' • '}
+                          Shared Reports: <strong>{appt.pendingSharedReportIds?.length || 0}</strong>
                         </div>
                       </td>
                       <td>
                         {appt.issueDescription ? (
-                          <div style={{ fontSize: '0.8125rem', color: 'var(--slate-700)' }}>
-                            {appt.issueDescription}
-                          </div>
-                        ) : (
-                          <span style={{ fontSize: '0.75rem', color: 'var(--slate-400)' }}>—</span>
-                        )}
-                      </td>
-                      <td>
-                        <div>
-                          <span className={`badge status-${appt.status?.toLowerCase()}`}>
-                            {appt.status}
-                          </span>
-                          {appt.status === 'cancelled' && appt.cancellationReason && (
-                            <div
-                              style={{
-                                fontSize: '0.75rem',
-                                color: 'var(--danger-700)',
-                                marginTop: '0.35rem',
-                                maxWidth: '240px',
-                                lineHeight: 1.3,
-                              }}
-                              title={appt.cancellationReason}
-                            >
-                              <strong style={{ fontWeight: 600 }}>Reason:</strong> {appt.cancellationReason}
+                            <div style={{ fontSize: '0.8125rem', color: 'var(--slate-700)' }}>
+                              {appt.issueDescription}
                             </div>
+                          ) : (
+                            <span style={{ fontSize: '0.75rem', color: 'var(--slate-400)' }}>—</span>
                           )}
-                        </div>
-                      </td>
-                      <td style={{ textAlign: 'right' }}>
-                        {appt.status === 'scheduled' ? (
-                          <button
-                            type="button"
-                            className="btn btn-danger btn-sm"
-                            style={{
-                              padding: '0.25rem 0.625rem',
-                              fontSize: '0.75rem',
-                              fontWeight: 600,
-                            }}
-                            onClick={() => setCancellingAppointment(appt)}
-                          >
-                            Cancel
-                          </button>
-                        ) : (
-                          <span style={{ fontSize: '0.75rem', color: 'var(--slate-400)' }}>
-                            —
-                          </span>
-                        )}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-
-            {hasMoreAppointments && (
-              <div style={{ display: 'flex', justifyContent: 'center', marginTop: '1rem' }}>
-                <button
-                  type="button"
-                  className="btn btn-secondary btn-sm"
-                  onClick={() => setShowAllAppointments((prev) => !prev)}
-                >
-                  {showAllAppointments
-                    ? 'Show Less'
-                    : `Show More (${displayedAppointments.length - APPOINTMENTS_PREVIEW_COUNT} more)`}
-                </button>
+                        </td>
+                        <td>
+                          <div>
+                            <span className={`badge status-${appt.status?.toLowerCase()}`}>
+                              {appt.status}
+                            </span>
+                            {appt.status === 'cancelled' && appt.cancellationReason && (
+                              <div
+                                style={{
+                                  fontSize: '0.75rem',
+                                  color: 'var(--danger-700)',
+                                  marginTop: '0.35rem',
+                                  maxWidth: '240px',
+                                  lineHeight: 1.3,
+                                }}
+                                title={appt.cancellationReason}
+                              >
+                                <strong style={{ fontWeight: 600 }}>Reason:</strong> {appt.cancellationReason}
+                              </div>
+                            )}
+                          </div>
+                        </td>
+                        <td style={{ textAlign: 'right' }}>
+                          <div style={{ display: 'inline-flex', gap: '0.4rem', justifyContent: 'flex-end', flexWrap: 'wrap' }}>
+                            <Link
+                              to={`/doctor/appointments/${appt._id}/consultation`}
+                              className="btn btn-outline-primary btn-sm"
+                              style={{
+                                padding: '0.25rem 0.625rem',
+                                fontSize: '0.75rem',
+                                fontWeight: 600,
+                                textDecoration: 'none',
+                              }}
+                            >
+                              {appt.status === 'completed' ? 'View Consultation' : 'Open Consultation'}
+                            </Link>
+                            {appt.status === 'scheduled' && (
+                              <>
+                                <button
+                                  type="button"
+                                  className="btn btn-primary btn-sm"
+                                  style={{
+                                    padding: '0.25rem 0.625rem',
+                                    fontSize: '0.75rem',
+                                    fontWeight: 600,
+                                  }}
+                                  disabled={completingAppointmentId === appt._id}
+                                  onClick={() => handleCompleteAppointment(appt)}
+                                >
+                                  {completingAppointmentId === appt._id ? 'Completing...' : 'Complete'}
+                                </button>
+                                <button
+                                  type="button"
+                                  className="btn btn-danger btn-sm"
+                                  style={{
+                                    padding: '0.25rem 0.625rem',
+                                    fontSize: '0.75rem',
+                                    fontWeight: 600,
+                                  }}
+                                  disabled={completingAppointmentId === appt._id}
+                                  onClick={() => setCancellingAppointment(appt)}
+                                >
+                                  Cancel
+                                </button>
+                              </>
+                            )}
+                          </div>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
               </div>
-            )}
-          </>
-        )}
-      </div>
+
+              {hasMoreAppointments && (
+                <div style={{ display: 'flex', justifyContent: 'center', marginTop: '1rem' }}>
+                  <button
+                    type="button"
+                    className="btn btn-secondary btn-sm"
+                    onClick={() => setShowAllAppointments((prev) => !prev)}
+                  >
+                    {showAllAppointments
+                      ? 'Show Less'
+                      : `Show More (${displayedAppointments.length - APPOINTMENTS_PREVIEW_COUNT} more)`}
+                  </button>
+                </div>
+              )}
+            </>
+          )}
+        </div>
+
+        <DoctorReviewsDashboard />
       </main>
 
       {/* Appointment Cancellation Modal */}

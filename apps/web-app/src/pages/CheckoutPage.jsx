@@ -1,7 +1,10 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { useLocation, useNavigate, Link } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import Navbar from '../components/Navbar';
+import { authFetch } from '../utils/api';
+import { formatINR } from '../utils/currency';
+import { loadRazorpayScript, setRazorpayCheckoutActive } from '../utils/razorpay';
 import {
   Calendar,
   Clock,
@@ -13,23 +16,23 @@ import {
   ArrowLeft,
   ShieldCheck,
   CreditCard,
-  Info,
-  FileText,
   Check,
   ChevronRight,
-  ExternalLink,
   Sparkles,
+  Loader2,
+  RefreshCw,
 } from 'lucide-react';
 
 const APPOINTMENT_API_URL =
   import.meta.env.VITE_APPOINTMENT_API_URL || 'http://localhost:5003';
+const PAYMENT_API_URL =
+  import.meta.env.VITE_PAYMENT_API_URL || 'http://localhost:5004';
 
 export default function CheckoutPage() {
-  const { user } = useAuth();
+  const { user, accessToken, refreshAccessToken } = useAuth();
   const location = useLocation();
   const navigate = useNavigate();
 
-  // Load checkout session from router location state or sessionStorage fallback
   const [checkoutData, setCheckoutData] = useState(() => {
     if (location.state?.hold) {
       return location.state;
@@ -47,11 +50,24 @@ export default function CheckoutPage() {
 
   const [timeLeft, setTimeLeft] = useState(600);
   const [submitting, setSubmitting] = useState(false);
+  const [verifying, setVerifying] = useState(false);
   const [releasing, setReleasing] = useState(false);
   const [error, setError] = useState(null);
+  const [paymentInfoMessage, setPaymentInfoMessage] = useState(null);
+  const [paymentRecord, setPaymentRecord] = useState(null);
   const [bookingSuccess, setBookingSuccess] = useState(null);
 
-  // Expiration calculation & countdown timer
+  const razorpayModalRef = useRef(null);
+  const isSubmittingRef = useRef(false);
+
+  const holdId = checkoutData?.hold?.holdId || checkoutData?.hold?._id;
+  const lockedAmount =
+    checkoutData?.hold?.amount !== undefined && checkoutData?.hold?.amount !== null
+      ? Number(checkoutData.hold.amount)
+      : 200;
+  const isFreeConsultation = lockedAmount === 0;
+
+  // Countdown timer for slot hold expiration
   useEffect(() => {
     const expiresAt =
       checkoutData?.expiresAt || checkoutData?.hold?.expiresAt;
@@ -59,8 +75,7 @@ export default function CheckoutPage() {
 
     const calculateRemaining = () => {
       const expiresMs = new Date(expiresAt).getTime();
-      const diffSec = Math.max(0, Math.ceil((expiresMs - Date.now()) / 1000));
-      return diffSec;
+      return Math.max(0, Math.ceil((expiresMs - Date.now()) / 1000));
     };
 
     const initial = calculateRemaining();
@@ -82,24 +97,113 @@ export default function CheckoutPage() {
   const isExpired = timeLeft <= 0;
   const minutes = Math.floor(timeLeft / 60);
   const seconds = timeLeft % 60;
-  const formattedTime = `${String(minutes).padStart(2, '0')}:${String(
-    seconds
-  ).padStart(2, '0')}`;
+  const formattedTime = `${String(minutes).padStart(2, '0')}:${String(seconds).padStart(2, '0')}`;
+
+  // Ensure Razorpay blocking flag is cleared if user leaves checkout
+  useEffect(() => {
+    return () => {
+      setRazorpayCheckoutActive(false);
+    };
+  }, []);
+
+  // Close Razorpay modal if hold expires while user hasn't paid yet
+  useEffect(() => {
+    if (isExpired && razorpayModalRef.current && typeof razorpayModalRef.current.close === 'function') {
+      try {
+        razorpayModalRef.current.close();
+      } catch {
+        // ignore if already closed
+      }
+    }
+  }, [isExpired]);
+
+  // Reconcile payment status on mount / page refresh
+  const reconcilePaymentStatus = useCallback(async () => {
+    if (!holdId || !accessToken || isFreeConsultation) return null;
+
+    try {
+      const res = await authFetch(
+        `${PAYMENT_API_URL}/api/payments/hold/${encodeURIComponent(holdId)}`,
+        { method: 'GET' },
+        { accessToken, refreshAccessToken }
+      );
+      if (!res.ok) return null;
+      const data = await res.json();
+      const payment = data.data;
+      if (!payment) return null;
+
+      setPaymentRecord(payment);
+
+      if (payment.status === 'captured' && payment.bookingStatus === 'confirmed' && payment.appointmentId) {
+        try {
+          sessionStorage.removeItem('medilink_checkout_data');
+        } catch {
+          // ignore
+        }
+        setBookingSuccess({
+          _id: payment.appointmentId,
+          date: checkoutData?.hold?.date || payment.appointmentDate,
+          patientName: checkoutData?.patientName || payment.patientName,
+          issueDescription: checkoutData?.issueDescription || '',
+          amount: payment.amount,
+          paymentStatus: 'paid',
+          razorpayPaymentId: payment.razorpayPaymentId,
+          paymentId: payment.paymentId,
+        });
+      } else if (payment.bookingStatus === 'refund_required' || payment.status === 'refund_pending' || payment.status === 'refunded') {
+        setError(
+          `Your payment (${formatINR(payment.amount)}) was captured, but the appointment slot could not be confirmed (${payment.refundReason || 'slot unavailable'}). A full refund has been initiated (Status: ${payment.refundStatus}).`
+        );
+        setPaymentInfoMessage(null);
+      } else if (payment.status === 'captured' && payment.bookingStatus === 'confirmation_failed') {
+        setPaymentInfoMessage(
+          `Your payment (${payment.razorpayPaymentId || payment.paymentId}) was captured successfully, and we are finalizing your appointment confirmation.`
+        );
+      } else if (payment.status === 'authorized') {
+        setPaymentInfoMessage(
+          'Your payment has been authorized and is awaiting capture confirmation from Razorpay.'
+        );
+      }
+      return payment;
+    } catch {
+      return null;
+    }
+  }, [holdId, accessToken, refreshAccessToken, isFreeConsultation, checkoutData]);
+
+  useEffect(() => {
+    reconcilePaymentStatus();
+  }, [reconcilePaymentStatus]);
+
+  // Poll automatically when payment is authorized or confirmation is retrying
+  useEffect(() => {
+    if (
+      !paymentRecord ||
+      bookingSuccess ||
+      (paymentRecord.status !== 'authorized' &&
+        !(paymentRecord.status === 'captured' && paymentRecord.bookingStatus === 'confirmation_failed'))
+    ) {
+      return;
+    }
+
+    const timer = setInterval(() => {
+      reconcilePaymentStatus();
+    }, 3500);
+
+    return () => clearInterval(timer);
+  }, [paymentRecord, bookingSuccess, reconcilePaymentStatus]);
 
   // Handle slot hold release and return to patient dashboard
   const handleCancelAndRelease = async () => {
-    const holdId =
-      checkoutData?.hold?.holdId || checkoutData?.hold?._id;
     try {
       setReleasing(true);
       if (holdId) {
-        await fetch(
+        await authFetch(
           `${APPOINTMENT_API_URL}/api/appointments/slots/hold/${holdId}/release`,
           {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ patientId: user?.id }),
-          }
+          },
+          { accessToken, refreshAccessToken }
         );
       }
     } catch (err) {
@@ -107,7 +211,7 @@ export default function CheckoutPage() {
     } finally {
       try {
         sessionStorage.removeItem('medilink_checkout_data');
-      } catch (e) {
+      } catch {
         // ignore
       }
       setReleasing(false);
@@ -115,8 +219,9 @@ export default function CheckoutPage() {
     }
   };
 
-  // Handle Confirm Free Booking
+  // Handle Confirm Free Booking (only when backend resolved fee === 0)
   const handleConfirmFreeBooking = async () => {
+    if (isSubmittingRef.current) return;
     setError(null);
 
     if (isExpired) {
@@ -131,36 +236,38 @@ export default function CheckoutPage() {
       return;
     }
 
-    const holdId =
-      checkoutData.hold.holdId || checkoutData.hold._id;
-    const doctorId =
-      checkoutData.doctor?.doctorId || checkoutData.hold.doctorId;
-    const hospitalId =
-      checkoutData.hospital?._id || checkoutData.hold.hospitalId;
+    const doctorId = checkoutData.doctor?.doctorId || checkoutData.hold.doctorId;
+    const hospitalId = checkoutData.hospital?._id || checkoutData.hold.hospitalId;
+    const categoryId = checkoutData.hold.categoryId || checkoutData.doctor?.specialization;
     const date = checkoutData.hold.date;
-    const patientId = checkoutData.patient?.id || user?.id;
     const patientName =
       checkoutData.patientName || checkoutData.hold.patientName || user?.name;
     const issueDescription =
       checkoutData.issueDescription || checkoutData.hold.issueDescription || '';
 
+    isSubmittingRef.current = true;
     setSubmitting(true);
+    setRazorpayCheckoutActive(true);
 
     try {
-      // Call existing backend appointment creation endpoint
-      const res = await fetch(`${APPOINTMENT_API_URL}/api/appointments`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          patientId,
-          doctorId,
-          hospitalId,
-          date,
-          holdId,
-          patientName,
-          issueDescription,
-        }),
-      });
+      const res = await authFetch(
+        `${APPOINTMENT_API_URL}/api/appointments`,
+        {
+          method: 'POST',
+          body: JSON.stringify({
+            doctorId,
+            hospitalId,
+            categoryId,
+            date,
+            holdId,
+            patientType: checkoutData.patientType || checkoutData.hold?.patientType || 'SELF',
+            dependentId: checkoutData.dependentId || checkoutData.hold?.dependentId || null,
+            patientName,
+            issueDescription,
+          }),
+        },
+        { accessToken, refreshAccessToken }
+      );
 
       const data = await res.json();
 
@@ -170,14 +277,16 @@ export default function CheckoutPage() {
         );
       }
 
-      // Successful booking
       try {
         sessionStorage.removeItem('medilink_checkout_data');
-      } catch (e) {
+      } catch {
         // ignore
       }
 
-      setBookingSuccess(data.data);
+      setBookingSuccess({
+        ...data.data,
+        amount: 0,
+      });
     } catch (err) {
       if (err instanceof TypeError) {
         setError(
@@ -187,11 +296,208 @@ export default function CheckoutPage() {
         setError(err.message);
       }
     } finally {
+      isSubmittingRef.current = false;
+      setRazorpayCheckoutActive(false);
       setSubmitting(false);
     }
   };
 
-  // If no active checkout data and no success state, show friendly placeholder
+  // Verify Razorpay Checkout callback result on backend
+  const verifyRazorpayPayment = async (rpResult) => {
+    setVerifying(true);
+    setError(null);
+    setPaymentInfoMessage('Verifying payment with Razorpay and confirming your appointment...');
+
+    try {
+      const res = await authFetch(
+        `${PAYMENT_API_URL}/api/payments/verify`,
+        {
+          method: 'POST',
+          body: JSON.stringify({
+            razorpay_order_id: rpResult.razorpay_order_id,
+            razorpay_payment_id: rpResult.razorpay_payment_id,
+            razorpay_signature: rpResult.razorpay_signature,
+          }),
+        },
+        { accessToken, refreshAccessToken }
+      );
+
+      const data = await res.json().catch(() => ({}));
+      const payment = data.data?.payment;
+      const appointment = data.data?.appointment;
+
+      if (payment) {
+        setPaymentRecord(payment);
+      }
+
+      if (res.status === 202) {
+        setPaymentInfoMessage(
+          data.message || 'Payment authorized and awaiting capture confirmation...'
+        );
+        return;
+      }
+
+      if (!res.ok) {
+        throw new Error(data.message || 'Payment verification failed.');
+      }
+
+      if (payment?.bookingStatus === 'confirmed' && appointment) {
+        try {
+          sessionStorage.removeItem('medilink_checkout_data');
+        } catch {
+          // ignore
+        }
+        setPaymentInfoMessage(null);
+        setBookingSuccess({
+          ...appointment,
+          date: appointment.date || checkoutData.hold.date,
+          patientName: appointment.patientName || checkoutData.patientName,
+          issueDescription: appointment.issueDescription || checkoutData.issueDescription,
+          amount: payment.amount,
+          razorpayPaymentId: payment.razorpayPaymentId,
+          paymentId: payment.paymentId,
+        });
+      } else if (payment?.bookingStatus === 'refund_required' || payment?.status === 'refund_pending' || payment?.status === 'refunded') {
+        setPaymentInfoMessage(null);
+        setError(
+          data.message ||
+            'Payment was captured, but the slot was no longer available. A full refund has been initiated.'
+        );
+      } else if (payment?.bookingStatus === 'confirmation_failed') {
+        setPaymentInfoMessage(
+          'Your payment was captured! Appointment confirmation is being finalized automatically. Please wait a moment.'
+        );
+      } else {
+        throw new Error(data.message || 'Unable to confirm appointment after payment.');
+      }
+    } catch (err) {
+      setPaymentInfoMessage(null);
+      if (err instanceof TypeError) {
+        setError(
+          'Network error while verifying payment. Click "Check Payment Status" to reconcile.'
+        );
+      } else {
+        setError(err.message);
+      }
+    } finally {
+      setRazorpayCheckoutActive(false);
+      setVerifying(false);
+    }
+  };
+
+  // Handle Paid Consultation via Razorpay Standard Checkout
+  const handlePayWithRazorpay = async () => {
+    if (isSubmittingRef.current || verifying) return;
+    setError(null);
+    setPaymentInfoMessage(null);
+
+    if (isExpired) {
+      setError(
+        'Your 10-minute hold has expired. Please select another available slot.'
+      );
+      return;
+    }
+
+    if (!holdId) {
+      setError('Checkout session hold is missing. Please select a slot again.');
+      return;
+    }
+
+    isSubmittingRef.current = true;
+    setSubmitting(true);
+    setRazorpayCheckoutActive(true);
+
+    try {
+      // 1. Create or reuse Razorpay order on backend
+      const orderRes = await authFetch(
+        `${PAYMENT_API_URL}/api/payments/order`,
+        {
+          method: 'POST',
+          body: JSON.stringify({ holdId }),
+        },
+        { accessToken, refreshAccessToken }
+      );
+
+      const orderData = await orderRes.json().catch(() => ({}));
+      if (!orderRes.ok) {
+        if (orderData.code === 'FREE_CONSULTATION') {
+          await handleConfirmFreeBooking();
+          return;
+        }
+        throw new Error(orderData.message || 'Unable to create Razorpay payment order.');
+      }
+
+      // 2. Load official Razorpay Checkout script
+      const scriptLoaded = await loadRazorpayScript();
+      if (!scriptLoaded || !window.Razorpay) {
+        throw new Error(
+          'Could not load Razorpay Checkout (https://checkout.razorpay.com/v1/checkout.js). Please check your internet connection or disable ad-blockers and try again.'
+        );
+      }
+
+      // 3. Open Razorpay Standard Checkout
+      const options = {
+        key: orderData.razorpayKeyId,
+        amount: orderData.amount,
+        currency: orderData.currency || 'INR',
+        name: 'MediLink',
+        description: `Doctor Appointment - ${checkoutData?.doctor?.name || 'Consultation'}`,
+        order_id: orderData.razorpayOrderId,
+        handler: async function (result) {
+          razorpayModalRef.current = null;
+          await verifyRazorpayPayment(result);
+        },
+        prefill: {
+          name: checkoutData?.patient?.name || user?.name || '',
+          email: checkoutData?.patient?.email || user?.email || '',
+        },
+        theme: {
+          color: '#059669',
+        },
+        modal: {
+          ondismiss: function () {
+            razorpayModalRef.current = null;
+            isSubmittingRef.current = false;
+            setRazorpayCheckoutActive(false);
+            setSubmitting(false);
+            setPaymentInfoMessage(
+              'Payment checkout was closed. You can safely retry payment before your reservation expires.'
+            );
+          },
+        },
+      };
+
+      const checkout = new window.Razorpay(options);
+      razorpayModalRef.current = checkout;
+
+      checkout.on('payment.failed', function (response) {
+        setRazorpayCheckoutActive(false);
+        const desc =
+          response?.error?.description ||
+          response?.error?.reason ||
+          'Payment failed in Razorpay Checkout. Please try again.';
+        setError(desc);
+        setPaymentInfoMessage(null);
+      });
+
+      checkout.open();
+    } catch (err) {
+      if (err instanceof TypeError) {
+        setError('Could not reach the Payment Service. Please try again.');
+      } else {
+        setError(err.message);
+      }
+      isSubmittingRef.current = false;
+      setRazorpayCheckoutActive(false);
+      setSubmitting(false);
+      return;
+    }
+
+    isSubmittingRef.current = false;
+    setSubmitting(false);
+  };
+
+  // No active checkout session
   if (!checkoutData && !bookingSuccess) {
     return (
       <div className="app-layout">
@@ -258,9 +564,7 @@ export default function CheckoutPage() {
     );
   }
 
-  // ─────────────────────────────────────────────────────────────
-  // SUCCESS VIEW: Shown ONLY after appointment booking succeeds
-  // ─────────────────────────────────────────────────────────────
+  // Confirmed booking success view (ONLY shown after backend confirmation!)
   if (bookingSuccess) {
     const apptDateObj = new Date(bookingSuccess.date);
     const formattedApptDate = apptDateObj.toLocaleDateString('en-US', {
@@ -277,13 +581,11 @@ export default function CheckoutPage() {
       timeZone: 'UTC',
     });
 
-    const doctorName =
-      checkoutData?.doctor?.name || 'Assigned Doctor';
-    const specialization =
-      checkoutData?.doctor?.specialization || 'General Medicine';
-    const hospitalName =
-      checkoutData?.hospital?.name || 'Selected Hospital';
+    const doctorName = checkoutData?.doctor?.name || 'Assigned Doctor';
+    const specialization = checkoutData?.doctor?.specialization || 'General Medicine';
+    const hospitalName = checkoutData?.hospital?.name || 'Selected Hospital';
     const hospitalAddress = checkoutData?.hospital?.address;
+    const paidAmount = bookingSuccess.amount ?? lockedAmount;
 
     return (
       <div className="app-layout">
@@ -303,7 +605,6 @@ export default function CheckoutPage() {
               boxShadow: 'var(--shadow-lg)',
             }}
           >
-            {/* Success Icon */}
             <div
               style={{
                 width: '68px',
@@ -337,7 +638,11 @@ export default function CheckoutPage() {
                 }}
               >
                 <Sparkles size={14} />
-                <span>Free Booking Confirmed</span>
+                <span>
+                  {paidAmount === 0
+                    ? 'Free Booking Confirmed'
+                    : `Payment Verified • ${formatINR(paidAmount)}`}
+                </span>
               </div>
               <h1
                 style={{
@@ -365,7 +670,6 @@ export default function CheckoutPage() {
               </p>
             </div>
 
-            {/* Confirmation Summary Card */}
             <div
               style={{
                 width: '100%',
@@ -415,8 +719,8 @@ export default function CheckoutPage() {
                   </div>
                 </div>
 
-                <div style={{ display: 'flex', gap: '0.5rem' }}>
-                  <span className="badge active">Scheduled</span>
+                <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
+                  <span className="badge status-scheduled">Scheduled</span>
                   <span
                     className="badge"
                     style={{
@@ -425,7 +729,9 @@ export default function CheckoutPage() {
                       borderColor: 'var(--primary-300)',
                     }}
                   >
-                    Complimentary / $0.00
+                    {paidAmount === 0
+                      ? 'Free (₹0.00)'
+                      : `Paid ${formatINR(paidAmount)}`}
                   </span>
                 </div>
               </div>
@@ -437,7 +743,6 @@ export default function CheckoutPage() {
                   gap: '1rem',
                 }}
               >
-                {/* Doctor info */}
                 <div>
                   <span
                     style={{
@@ -469,7 +774,6 @@ export default function CheckoutPage() {
                   </div>
                 </div>
 
-                {/* Hospital info */}
                 <div>
                   <span
                     style={{
@@ -502,7 +806,6 @@ export default function CheckoutPage() {
                   )}
                 </div>
 
-                {/* Date & Time */}
                 <div>
                   <span
                     style={{
@@ -534,7 +837,6 @@ export default function CheckoutPage() {
                   </div>
                 </div>
 
-                {/* Patient details */}
                 <div>
                   <span
                     style={{
@@ -544,7 +846,7 @@ export default function CheckoutPage() {
                       textTransform: 'uppercase',
                     }}
                   >
-                    Patient Name
+                    Patient Information
                   </span>
                   <div
                     style={{
@@ -553,27 +855,48 @@ export default function CheckoutPage() {
                       marginTop: '0.2rem',
                     }}
                   >
-                    {bookingSuccess.patientName ||
+                    {bookingSuccess.patientSnapshot?.fullName ||
+                      bookingSuccess.patientName ||
+                      checkoutData?.patientSnapshot?.fullName ||
                       checkoutData?.patientName ||
                       user?.name}
                   </div>
-                  {bookingSuccess.issueDescription && (
+                  {(bookingSuccess.patientType === 'DEPENDENT' ||
+                    checkoutData?.patientType === 'DEPENDENT') && (
+                    <div style={{ fontSize: '0.75rem', color: 'var(--primary-700)', marginTop: '0.2rem', fontWeight: 600 }}>
+                      Relationship:{' '}
+                      {bookingSuccess.patientSnapshot?.relationship ||
+                        checkoutData?.patientSnapshot?.relationship ||
+                        'Family / Friend'}{' '}
+                      • Booked by {user?.name}
+                    </div>
+                  )}
+                  {(bookingSuccess.patientSnapshot?.phoneNumber ||
+                    checkoutData?.patientSnapshot?.phoneNumber) && (
+                    <div style={{ fontSize: '0.75rem', color: 'var(--slate-500)', marginTop: '0.15rem' }}>
+                      Contact:{' '}
+                      {bookingSuccess.patientSnapshot?.phoneNumber ||
+                        checkoutData?.patientSnapshot?.phoneNumber}
+                    </div>
+                  )}
+                  {bookingSuccess.razorpayPaymentId && (
                     <div
                       style={{
-                        fontSize: '0.8125rem',
-                        color: 'var(--slate-600)',
-                        fontStyle: 'italic',
-                        marginTop: '0.15rem',
+                        fontSize: '0.75rem',
+                        color: 'var(--slate-500)',
+                        marginTop: '0.25rem',
                       }}
                     >
-                      "{bookingSuccess.issueDescription}"
+                      Payment ID:{' '}
+                      <span className="code-chip" style={{ fontSize: '0.7rem' }}>
+                        {bookingSuccess.razorpayPaymentId}
+                      </span>
                     </div>
                   )}
                 </div>
               </div>
             </div>
 
-            {/* Navigation Actions */}
             <div
               style={{
                 display: 'flex',
@@ -620,9 +943,7 @@ export default function CheckoutPage() {
     );
   }
 
-  // ─────────────────────────────────────────────────────────────
-  // CHECKOUT PAGE VIEW: Review Appointment & Patient Details
-  // ─────────────────────────────────────────────────────────────
+  // Checkout Review & Payment View
   const slotDateObj = new Date(checkoutData.hold.date);
   const formattedDate = slotDateObj.toLocaleDateString('en-US', {
     weekday: 'long',
@@ -660,7 +981,7 @@ export default function CheckoutPage() {
           <button
             type="button"
             onClick={handleCancelAndRelease}
-            disabled={submitting || releasing}
+            disabled={submitting || verifying || releasing}
             className="btn btn-secondary btn-sm"
             style={{
               display: 'inline-flex',
@@ -672,7 +993,6 @@ export default function CheckoutPage() {
             <span>Back to Slot Selection</span>
           </button>
 
-          {/* Top-Right Red 10-Minute Hold Countdown Timer */}
           <div
             style={{
               display: 'flex',
@@ -706,8 +1026,7 @@ export default function CheckoutPage() {
           <div>
             <h1 className="page-title">Appointment Checkout</h1>
             <p className="page-subtitle">
-              Review your appointment and patient details to complete your
-              booking.
+              Review your appointment details and complete payment to confirm your booking.
             </p>
           </div>
         </div>
@@ -720,18 +1039,66 @@ export default function CheckoutPage() {
               marginBottom: '1.5rem',
               display: 'flex',
               alignItems: 'flex-start',
-              gap: '0.625rem',
+              justifyContent: 'space-between',
+              gap: '0.75rem',
             }}
           >
-            <AlertCircle size={18} style={{ flexShrink: 0, marginTop: '2px' }} />
-            <div>
-              <strong>Booking Error:</strong> {error}
+            <div style={{ display: 'flex', alignItems: 'flex-start', gap: '0.625rem' }}>
+              <AlertCircle size={18} style={{ flexShrink: 0, marginTop: '2px' }} />
+              <div>
+                <strong>Payment / Booking Notice:</strong> {error}
+              </div>
             </div>
+            {!isFreeConsultation && (
+              <button
+                type="button"
+                className="btn btn-secondary btn-sm"
+                onClick={reconcilePaymentStatus}
+                style={{ flexShrink: 0 }}
+              >
+                <RefreshCw size={14} />
+                <span>Check Status</span>
+              </button>
+            )}
+          </div>
+        )}
+
+        {/* Info / Verification Alert */}
+        {paymentInfoMessage && (
+          <div
+            className="alert alert-info"
+            style={{
+              marginBottom: '1.5rem',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: '0.75rem',
+            }}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', gap: '0.625rem' }}>
+              {verifying ? (
+                <Loader2 size={18} className="spin" style={{ flexShrink: 0 }} />
+              ) : (
+                <Clock size={18} style={{ flexShrink: 0 }} />
+              )}
+              <div>{paymentInfoMessage}</div>
+            </div>
+            {!verifying && !isFreeConsultation && (
+              <button
+                type="button"
+                className="btn btn-secondary btn-sm"
+                onClick={reconcilePaymentStatus}
+                style={{ flexShrink: 0 }}
+              >
+                <RefreshCw size={14} />
+                <span>Refresh</span>
+              </button>
+            )}
           </div>
         )}
 
         {/* Hold Expired Notice */}
-        {isExpired && !error && (
+        {isExpired && !error && !paymentInfoMessage && (
           <div
             className="alert alert-error"
             style={{
@@ -759,11 +1126,8 @@ export default function CheckoutPage() {
             alignItems: 'start',
           }}
         >
-          {/* Left Column: Details Cards */}
-          <div
-            style={{ display: 'flex', flexDirection: 'column', gap: '1.25rem' }}
-          >
-            {/* 1. Appointment Details Card */}
+          {/* Left Column: Appointment & Patient Details */}
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '1.25rem' }}>
             <div className="card">
               <div
                 style={{
@@ -800,29 +1164,14 @@ export default function CheckoutPage() {
                   >
                     Appointment Details
                   </h3>
-                  <span
-                    style={{ fontSize: '0.75rem', color: 'var(--slate-500)' }}
-                  >
+                  <span style={{ fontSize: '0.75rem', color: 'var(--slate-500)' }}>
                     Reserved medical consultation slot
                   </span>
                 </div>
               </div>
 
-              <div
-                style={{
-                  display: 'flex',
-                  flexDirection: 'column',
-                  gap: '1rem',
-                }}
-              >
-                {/* Doctor */}
-                <div
-                  style={{
-                    display: 'flex',
-                    alignItems: 'flex-start',
-                    gap: '0.75rem',
-                  }}
-                >
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
+                <div style={{ display: 'flex', alignItems: 'flex-start', gap: '0.75rem' }}>
                   <div
                     style={{
                       width: '36px',
@@ -847,37 +1196,18 @@ export default function CheckoutPage() {
                         textTransform: 'uppercase',
                       }}
                     >
-                      Doctor
+                      Doctor &amp; Category
                     </span>
-                    <div
-                      style={{
-                        fontWeight: 700,
-                        color: 'var(--slate-900)',
-                        fontSize: '0.9375rem',
-                      }}
-                    >
+                    <div style={{ fontWeight: 700, color: 'var(--slate-900)', fontSize: '0.9375rem' }}>
                       {checkoutData.doctor?.name || 'Selected Doctor'}
                     </div>
-                    <div
-                      style={{
-                        fontSize: '0.8125rem',
-                        color: 'var(--primary-700)',
-                        fontWeight: 600,
-                      }}
-                    >
+                    <div style={{ fontSize: '0.8125rem', color: 'var(--primary-700)', fontWeight: 600 }}>
                       {checkoutData.doctor?.specialization || 'General Medicine'}
                     </div>
                   </div>
                 </div>
 
-                {/* Hospital */}
-                <div
-                  style={{
-                    display: 'flex',
-                    alignItems: 'flex-start',
-                    gap: '0.75rem',
-                  }}
-                >
+                <div style={{ display: 'flex', alignItems: 'flex-start', gap: '0.75rem' }}>
                   <div
                     style={{
                       width: '36px',
@@ -904,43 +1234,25 @@ export default function CheckoutPage() {
                     >
                       Hospital Location
                     </span>
-                    <div
-                      style={{
-                        fontWeight: 700,
-                        color: 'var(--slate-900)',
-                        fontSize: '0.9375rem',
-                      }}
-                    >
+                    <div style={{ fontWeight: 700, color: 'var(--slate-900)', fontSize: '0.9375rem' }}>
                       {checkoutData.hospital?.name || 'Selected Hospital'}
                     </div>
                     {checkoutData.hospital?.address && (
-                      <div
-                        style={{
-                          fontSize: '0.8125rem',
-                          color: 'var(--slate-500)',
-                        }}
-                      >
+                      <div style={{ fontSize: '0.8125rem', color: 'var(--slate-500)' }}>
                         {checkoutData.hospital.address}
                       </div>
                     )}
                   </div>
                 </div>
 
-                {/* Date & Time */}
-                <div
-                  style={{
-                    display: 'flex',
-                    alignItems: 'flex-start',
-                    gap: '0.75rem',
-                  }}
-                >
+                <div style={{ display: 'flex', alignItems: 'flex-start', gap: '0.75rem' }}>
                   <div
                     style={{
                       width: '36px',
                       height: '36px',
                       borderRadius: '8px',
-                      backgroundColor: 'var(--success-50, #ecfdf5)',
-                      color: 'var(--success-700, #047857)',
+                      backgroundColor: 'var(--primary-50)',
+                      color: 'var(--primary-700)',
                       display: 'flex',
                       alignItems: 'center',
                       justifyContent: 'center',
@@ -958,24 +1270,12 @@ export default function CheckoutPage() {
                         textTransform: 'uppercase',
                       }}
                     >
-                      Date &amp; Slot Time
+                      Appointment Date &amp; Time
                     </span>
-                    <div
-                      style={{
-                        fontWeight: 700,
-                        color: 'var(--slate-900)',
-                        fontSize: '0.9375rem',
-                      }}
-                    >
+                    <div style={{ fontWeight: 700, color: 'var(--slate-900)', fontSize: '0.9375rem' }}>
                       {formattedDate}
                     </div>
-                    <div
-                      style={{
-                        fontSize: '0.875rem',
-                        color: 'var(--primary-700)',
-                        fontWeight: 700,
-                      }}
-                    >
+                    <div style={{ fontSize: '0.875rem', color: 'var(--primary-700)', fontWeight: 700 }}>
                       {formattedSlotTime}
                     </div>
                   </div>
@@ -983,7 +1283,6 @@ export default function CheckoutPage() {
               </div>
             </div>
 
-            {/* 2. Patient Details Card */}
             <div className="card">
               <div
                 style={{
@@ -1010,95 +1309,86 @@ export default function CheckoutPage() {
                   <User size={18} />
                 </div>
                 <div>
-                  <h3
-                    style={{
-                      fontSize: '1rem',
-                      fontWeight: 700,
-                      color: 'var(--slate-900)',
-                      margin: 0,
-                    }}
-                  >
+                  <h3 style={{ fontSize: '1rem', fontWeight: 700, color: 'var(--slate-900)', margin: 0 }}>
                     Patient Details
                   </h3>
-                  <span
-                    style={{ fontSize: '0.75rem', color: 'var(--slate-500)' }}
-                  >
+                  <span style={{ fontSize: '0.75rem', color: 'var(--slate-500)' }}>
                     Patient receiving clinical consultation
                   </span>
                 </div>
               </div>
 
-              <div
-                style={{
-                  display: 'flex',
-                  flexDirection: 'column',
-                  gap: '0.875rem',
-                }}
-              >
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '0.875rem' }}>
                 <div>
-                  <span
-                    style={{
-                      fontSize: '0.75rem',
-                      color: 'var(--slate-500)',
-                      fontWeight: 600,
-                      textTransform: 'uppercase',
-                    }}
-                  >
-                    Patient Full Name
+                  <span style={{ fontSize: '0.75rem', color: 'var(--slate-500)', fontWeight: 600, textTransform: 'uppercase' }}>
+                    Patient Information
                   </span>
-                  <div
-                    style={{
-                      fontWeight: 700,
-                      color: 'var(--slate-900)',
-                      fontSize: '1rem',
-                      marginTop: '0.2rem',
-                    }}
-                  >
-                    {patientDisplayName}
+                  <div style={{ fontWeight: 700, color: 'var(--slate-900)', fontSize: '1rem', marginTop: '0.2rem' }}>
+                    {checkoutData.patientSnapshot?.fullName || patientDisplayName}
                   </div>
+                  {checkoutData.patientType === 'DEPENDENT' ? (
+                    <div style={{ fontSize: '0.8rem', color: 'var(--primary-700)', marginTop: '0.2rem', fontWeight: 600 }}>
+                      Relationship: {checkoutData.patientSnapshot?.relationship || 'Family / Friend'}
+                      {checkoutData.patientSnapshot?.phoneNumber
+                        ? ` • Contact: ${checkoutData.patientSnapshot.phoneNumber}`
+                        : ''}
+                    </div>
+                  ) : (
+                    <div style={{ fontSize: '0.8rem', color: 'var(--slate-500)', marginTop: '0.2rem' }}>
+                      Relationship: Self
+                    </div>
+                  )}
                 </div>
 
                 <div>
-                  <span
-                    style={{
-                      fontSize: '0.75rem',
-                      color: 'var(--slate-500)',
-                      fontWeight: 600,
-                      textTransform: 'uppercase',
-                    }}
-                  >
-                    Booking Account
+                  <span style={{ fontSize: '0.75rem', color: 'var(--slate-500)', fontWeight: 600, textTransform: 'uppercase' }}>
+                    Booking Information (Booked By)
                   </span>
-                  <div
-                    style={{
-                      display: 'flex',
-                      alignItems: 'center',
-                      gap: '0.5rem',
-                      marginTop: '0.2rem',
-                    }}
-                  >
-                    <span style={{ fontWeight: 600, color: 'var(--slate-800)' }}>
-                      {user?.name}
-                    </span>
-                    <span
-                      className="code-chip"
-                      style={{ fontSize: '0.75rem' }}
-                    >
-                      {user?.id?.slice(-8) || 'ID'}
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', marginTop: '0.2rem' }}>
+                    <span style={{ fontWeight: 600, color: 'var(--slate-800)' }}>{user?.name}</span>
+                    <span className="code-chip" style={{ fontSize: '0.75rem' }}>
+                      {user?.email || user?.id?.slice(-8) || 'ID'}
                     </span>
                   </div>
+                </div>
+
+                <div
+                  style={{
+                    backgroundColor: 'var(--primary-50)',
+                    border: '1px solid var(--primary-200)',
+                    borderRadius: 'var(--radius-md)',
+                    padding: '0.625rem 0.875rem',
+                    fontSize: '0.8rem',
+                    color: 'var(--primary-900)',
+                  }}
+                >
+                  <strong>Shared Medical Reports:</strong>{' '}
+                  {(checkoutData.sharedReportIds?.length ||
+                    checkoutData.hold?.pendingSharedReportIds?.length ||
+                    0) > 0 ? (
+                    <>
+                      <span>
+                        {checkoutData.sharedReportIds?.length ||
+                          checkoutData.hold?.pendingSharedReportIds?.length}{' '}
+                        selected • Consent confirmed (activates after booking confirmation)
+                      </span>
+                      {Array.isArray(checkoutData.sharedReportsMeta) &&
+                        checkoutData.sharedReportsMeta.length > 0 && (
+                          <ul style={{ margin: '0.35rem 0 0 1.1rem', padding: 0 }}>
+                            {checkoutData.sharedReportsMeta.map((rep) => (
+                              <li key={rep.id}>{rep.title}</li>
+                            ))}
+                          </ul>
+                        )}
+                    </>
+                  ) : (
+                    <span>None selected</span>
+                  )}
                 </div>
 
                 {checkoutData.issueDescription ? (
                   <div>
-                    <span
-                      style={{
-                        fontSize: '0.75rem',
-                        color: 'var(--slate-500)',
-                        fontWeight: 600,
-                        textTransform: 'uppercase',
-                      }}
-                    >
+                    <span style={{ fontSize: '0.75rem', color: 'var(--slate-500)', fontWeight: 600, textTransform: 'uppercase' }}>
                       Reported Symptoms / Notes
                     </span>
                     <div
@@ -1126,9 +1416,7 @@ export default function CheckoutPage() {
           </div>
 
           {/* Right Column: Payment & Confirmation Card */}
-          <div
-            style={{ display: 'flex', flexDirection: 'column', gap: '1.25rem' }}
-          >
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '1.25rem' }}>
             <div
               className="card"
               style={{
@@ -1161,52 +1449,14 @@ export default function CheckoutPage() {
                   <CreditCard size={18} />
                 </div>
                 <div>
-                  <h3
-                    style={{
-                      fontSize: '1rem',
-                      fontWeight: 700,
-                      color: 'var(--slate-900)',
-                      margin: 0,
-                    }}
-                  >
+                  <h3 style={{ fontSize: '1rem', fontWeight: 700, color: 'var(--slate-900)', margin: 0 }}>
                     Payment &amp; Billing Summary
                   </h3>
-                  <span
-                    style={{ fontSize: '0.75rem', color: 'var(--slate-500)' }}
-                  >
-                    Complimentary checkout phase
+                  <span style={{ fontSize: '0.75rem', color: 'var(--slate-500)' }}>
+                    {isFreeConsultation
+                      ? 'Free consultation'
+                      : 'Secured by Razorpay Checkout (UPI, Cards, NetBanking)'}
                   </span>
-                </div>
-              </div>
-
-              {/* Payment Gateway Integration Status Callout */}
-              <div
-                style={{
-                  backgroundColor: 'var(--info-50)',
-                  border: '1px solid var(--info-200)',
-                  borderRadius: 'var(--radius-md)',
-                  padding: '0.875rem 1rem',
-                  marginBottom: '1.25rem',
-                  display: 'flex',
-                  alignItems: 'flex-start',
-                  gap: '0.625rem',
-                }}
-              >
-                <Info
-                  size={18}
-                  style={{
-                    color: 'var(--info-700)',
-                    flexShrink: 0,
-                    marginTop: '2px',
-                  }}
-                />
-                <div style={{ fontSize: '0.8125rem', color: 'var(--slate-700)' }}>
-                  <strong style={{ color: 'var(--info-700)' }}>
-                    Payment Gateway Pending:
-                  </strong>{' '}
-                  Online payment gateway integration is currently in progress.
-                  For this phase, appointments can be completed completely free
-                  of charge.
                 </div>
               </div>
 
@@ -1220,25 +1470,9 @@ export default function CheckoutPage() {
                   fontSize: '0.875rem',
                 }}
               >
-                <div
-                  style={{
-                    display: 'flex',
-                    justifyContent: 'space-between',
-                    color: 'var(--slate-600)',
-                  }}
-                >
-                  <span>Doctor Consultation Fee</span>
-                  <span style={{ fontWeight: 600 }}>$0.00 (Waived)</span>
-                </div>
-                <div
-                  style={{
-                    display: 'flex',
-                    justifyContent: 'space-between',
-                    color: 'var(--slate-600)',
-                  }}
-                >
-                  <span>Booking &amp; Reservation Fee</span>
-                  <span style={{ fontWeight: 600 }}>$0.00</span>
+                <div style={{ display: 'flex', justifyContent: 'space-between', color: 'var(--slate-600)' }}>
+                  <span>Consultation fee</span>
+                  <span style={{ fontWeight: 600 }}>{formatINR(lockedAmount)}</span>
                 </div>
 
                 <div
@@ -1251,77 +1485,90 @@ export default function CheckoutPage() {
                     alignItems: 'baseline',
                   }}
                 >
-                  <span
-                    style={{
-                      fontSize: '1rem',
-                      fontWeight: 700,
-                      color: 'var(--slate-900)',
-                    }}
-                  >
-                    Total Amount Due
+                  <span style={{ fontSize: '1rem', fontWeight: 700, color: 'var(--slate-900)' }}>
+                    Total payable
                   </span>
                   <div style={{ textAlign: 'right' }}>
-                    <span
-                      style={{
-                        fontSize: '1.25rem',
-                        fontWeight: 800,
-                        color: 'var(--primary-700)',
-                      }}
-                    >
-                      $0.00
+                    <span style={{ fontSize: '1.25rem', fontWeight: 800, color: 'var(--primary-700)' }}>
+                      {formatINR(lockedAmount)}
                     </span>
-                    <span
-                      style={{
-                        marginLeft: '0.375rem',
-                        fontSize: '0.75rem',
-                        fontWeight: 700,
-                        color: 'var(--primary-600)',
-                        backgroundColor: 'var(--primary-50)',
-                        padding: '0.15rem 0.4rem',
-                        borderRadius: '4px',
-                      }}
-                    >
-                      FREE
-                    </span>
+                    {isFreeConsultation && (
+                      <span
+                        style={{
+                          marginLeft: '0.375rem',
+                          fontSize: '0.75rem',
+                          fontWeight: 700,
+                          color: 'var(--primary-600)',
+                          backgroundColor: 'var(--primary-50)',
+                          padding: '0.15rem 0.4rem',
+                          borderRadius: '4px',
+                        }}
+                      >
+                        FREE
+                      </span>
+                    )}
                   </div>
                 </div>
               </div>
 
               {/* Action Buttons */}
-              <div
-                style={{
-                  display: 'flex',
-                  flexDirection: 'column',
-                  gap: '0.75rem',
-                }}
-              >
-                <button
-                  type="button"
-                  id="confirm-free-booking-btn"
-                  onClick={handleConfirmFreeBooking}
-                  disabled={submitting || releasing || isExpired}
-                  className="btn btn-primary btn-lg"
-                  style={{
-                    width: '100%',
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    gap: '0.5rem',
-                    fontWeight: 700,
-                  }}
-                >
-                  <Check size={18} strokeWidth={2.5} />
-                  <span>
-                    {submitting
-                      ? 'Confirming Free Booking...'
-                      : 'Confirm Free Booking'}
-                  </span>
-                </button>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
+                {isFreeConsultation ? (
+                  <button
+                    type="button"
+                    id="confirm-free-booking-btn"
+                    onClick={handleConfirmFreeBooking}
+                    disabled={submitting || releasing || isExpired}
+                    className="btn btn-primary btn-lg"
+                    style={{
+                      width: '100%',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      gap: '0.5rem',
+                      fontWeight: 700,
+                    }}
+                  >
+                    <Check size={18} strokeWidth={2.5} />
+                    <span>
+                      {submitting ? 'Confirming Free Booking...' : 'Confirm Free Booking'}
+                    </span>
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    id="pay-razorpay-btn"
+                    onClick={handlePayWithRazorpay}
+                    disabled={submitting || verifying || releasing || isExpired}
+                    className="btn btn-primary btn-lg"
+                    style={{
+                      width: '100%',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      gap: '0.5rem',
+                      fontWeight: 700,
+                    }}
+                  >
+                    {submitting || verifying ? (
+                      <Loader2 size={18} className="spin" />
+                    ) : (
+                      <CreditCard size={18} />
+                    )}
+                    <span>
+                      {verifying
+                        ? 'Verifying Payment...'
+                        : submitting
+                        ? 'Preparing Razorpay Checkout...'
+                        : `Pay ${formatINR(lockedAmount)} & Confirm Appointment`}
+                    </span>
+                  </button>
+                )}
 
                 <button
                   type="button"
                   onClick={handleCancelAndRelease}
-                  disabled={submitting || releasing}
+                  disabled={submitting || verifying || releasing}
                   className="btn btn-secondary"
                   style={{ width: '100%' }}
                 >
@@ -1329,7 +1576,6 @@ export default function CheckoutPage() {
                 </button>
               </div>
 
-              {/* Security & Hold Notice */}
               <div
                 style={{
                   marginTop: '1.25rem',
@@ -1342,12 +1588,9 @@ export default function CheckoutPage() {
                   color: 'var(--slate-500)',
                 }}
               >
-                <ShieldCheck
-                  size={16}
-                  style={{ color: 'var(--primary-600)', flexShrink: 0 }}
-                />
+                <ShieldCheck size={16} style={{ color: 'var(--primary-600)', flexShrink: 0 }} />
                 <span>
-                  Official MediLink Booking • Verified Slot Hold Protection
+                  Locked Consultation Price • Verified Razorpay &amp; Slot Hold Protection
                 </span>
               </div>
             </div>
