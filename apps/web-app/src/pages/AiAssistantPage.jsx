@@ -611,7 +611,7 @@ export default function AiAssistantPage() {
               className="ai-textarea"
               placeholder={
                 disclosureAccepted
-                  ? 'Describe your symptoms (fictional for demo)...'
+                  ? 'Describe your symptoms...'
                   : 'Accept the AI notice above to chat...'
               }
               value={inputText}

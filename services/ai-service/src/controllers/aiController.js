@@ -343,11 +343,27 @@ async function postMessage(req, res, next) {
       expiresAt: nextExpiresAt,
     });
 
+    const formatAssistantContent = (a) => {
+      const parts = [String(a.message || '').trim()];
+      if (Array.isArray(a.possibleCauses) && a.possibleCauses.length > 0 && !parts[0].includes(a.possibleCauses[0])) {
+        parts.push(`\n**Possible causes:**\n${a.possibleCauses.map((c) => `- ${c}`).join('\n')}`);
+      }
+      if (Array.isArray(a.nextSteps) && a.nextSteps.length > 0 && !parts[0].includes(a.nextSteps[0])) {
+        parts.push(`\n**What you can do:**\n${a.nextSteps.map((s) => `- ${s}`).join('\n')}`);
+      }
+      if (Array.isArray(a.followUpQuestions) && a.followUpQuestions.length > 0 && !parts[0].includes(a.followUpQuestions[0])) {
+        parts.push(`\n**Helpful follow-up questions:**\n${a.followUpQuestions.map((q) => `- ${q}`).join('\n')}`);
+      }
+      return parts.filter(Boolean).join('\n');
+    };
+
+    const formattedContent = formatAssistantContent(safeAssessment);
+
     const assistantMessage = await Message.create({
       conversationId: conversation._id,
       userId: req.user.userId,
       role: 'assistant',
-      content: safeAssessment.message,
+      content: formattedContent,
       assessment: buildAssessmentSummary(safeAssessment),
       recommendationIds: (recommendationsResult.recommendations || []).map((r) => r.doctorId),
       expiresAt: nextExpiresAt,
