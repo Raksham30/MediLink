@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import StarRating from './StarRating.jsx';
 import '../reviews.css';
 
@@ -36,6 +36,8 @@ export default function PatientReviewActions({
   onDeleteReview,
   className = '',
 }) {
+  const [menuOpen, setMenuOpen] = useState(false);
+
   if (review) {
     const isEdited = Boolean(review.isEdited || review.editedAt);
     return (
@@ -59,10 +61,55 @@ export default function PatientReviewActions({
           type="button"
           className="btn btn-outline-primary btn-sm"
           style={{ padding: '0.22rem 0.6rem', fontSize: '0.75rem', fontWeight: 600 }}
-          onClick={() => onViewReview?.(review, appointment, doctorMeta)}
+          onClick={() => setMenuOpen((prev) => !prev)}
         >
-          Manage Review
+          {menuOpen ? 'Close' : 'Manage Review'}
         </button>
+
+        {menuOpen && (
+          <div
+            style={{
+              display: 'inline-flex',
+              gap: '0.375rem',
+              flexWrap: 'wrap',
+              justifyContent: 'flex-end',
+            }}
+          >
+            <button
+              type="button"
+              className="btn btn-outline-secondary btn-sm"
+              style={{ padding: '0.2rem 0.5rem', fontSize: '0.72rem' }}
+              onClick={() => {
+                setMenuOpen(false);
+                onViewReview?.(review, appointment, doctorMeta);
+              }}
+            >
+              View
+            </button>
+            <button
+              type="button"
+              className="btn btn-outline-primary btn-sm"
+              style={{ padding: '0.2rem 0.5rem', fontSize: '0.72rem' }}
+              onClick={() => {
+                setMenuOpen(false);
+                onEditReview?.(review, appointment, doctorMeta);
+              }}
+            >
+              Edit Review
+            </button>
+            <button
+              type="button"
+              className="btn btn-outline-danger btn-sm"
+              style={{ padding: '0.2rem 0.5rem', fontSize: '0.72rem' }}
+              onClick={() => {
+                setMenuOpen(false);
+                onDeleteReview?.(review, appointment, doctorMeta);
+              }}
+            >
+              Delete Review
+            </button>
+          </div>
+        )}
       </div>
     );
   }

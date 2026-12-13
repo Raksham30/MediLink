@@ -785,11 +785,22 @@ export default function PatientDashboard() {
           {/* Right: Compact Upcoming Appointment Summary Card (~35%) */}
           {(() => {
             const nextAppt = upcomingAppointments[0] || null;
+            const nextHospital = (hospitals || []).find(
+              (h) => String(h._id || h.id) === String(nextAppt?.hospitalId)
+            );
+            const nextDoctor = (nextHospital?.doctors || []).find(
+              (d) => String(d._id || d.id || d.doctorId) === String(nextAppt?.doctorId)
+            );
+            const nextDateRaw = nextAppt?.date || nextAppt?.appointmentDate;
+            const nextSlot = nextAppt?.slotTime || nextAppt?.timeSlot;
+            const nextDoctorName = nextAppt?.doctorName || nextDoctor?.name || 'Doctor';
+            const nextHospitalName = nextAppt?.hospitalName || nextHospital?.name || '';
+            const nextSpecialization = nextAppt?.specialization || nextDoctor?.specialization || '';
             let countdownLabel = '';
-            if (nextAppt?.appointmentDate) {
+            if (nextDateRaw) {
               const today = new Date();
               today.setHours(0, 0, 0, 0);
-              const apptDate = new Date(nextAppt.appointmentDate);
+              const apptDate = new Date(nextDateRaw);
               apptDate.setHours(0, 0, 0, 0);
               const diffDays = Math.round((apptDate.getTime() - today.getTime()) / (1000 * 60 * 60 * 24));
               if (diffDays === 0) countdownLabel = 'Today';
@@ -822,35 +833,46 @@ export default function PatientDashboard() {
                   <>
                     <div>
                       <div style={{ fontWeight: 700, color: 'var(--slate-900)', fontSize: '0.95rem' }}>
-                        {nextAppt.doctorName || 'Doctor'}
+                        {nextDoctorName}
+                        {nextSpecialization ? (
+                          <span style={{ fontWeight: 500, color: 'var(--slate-500)', fontSize: '0.8rem' }}>
+                            {` • ${nextSpecialization}`}
+                          </span>
+                        ) : null}
                       </div>
-                      <div style={{ fontSize: '0.8rem', color: 'var(--slate-500)', marginTop: '0.15rem' }}>
-                        {nextAppt.appointmentDate
-                          ? new Date(nextAppt.appointmentDate).toLocaleDateString('en-US', {
+                      <div style={{ fontSize: '0.8rem', color: 'var(--slate-600)', marginTop: '0.2rem', fontWeight: 500 }}>
+                        {nextDateRaw
+                          ? new Date(nextDateRaw).toLocaleDateString('en-US', {
+                              weekday: 'short',
                               month: 'short',
                               day: 'numeric',
                               year: 'numeric',
                             })
                           : 'Upcoming'}
-                        {nextAppt.timeSlot ? ` • ${nextAppt.timeSlot}` : ''}
+                        {nextSlot ? ` • ${nextSlot}` : ''}
                       </div>
                     </div>
-                    <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
-                      <Link
-                        to={`/patient/consultations/${nextAppt.appointmentId}`}
-                        className="btn btn-primary btn-sm"
-                        style={{ textDecoration: 'none', flex: 1, justifyContent: 'center' }}
-                      >
-                        Join
-                      </Link>
-                      <button
-                        type="button"
-                        className="btn btn-secondary btn-sm"
-                        style={{ flex: 1, justifyContent: 'center' }}
-                        onClick={() => setRescheduleAppt(nextAppt)}
-                      >
-                        Reschedule
-                      </button>
+                    <div style={{ fontSize: '0.78rem', color: 'var(--slate-600)', display: 'flex', flexDirection: 'column', gap: '0.22rem', borderTop: '1px solid var(--slate-100)', paddingTop: '0.45rem' }}>
+                      {nextHospitalName && (
+                        <div>Hospital: <strong style={{ color: 'var(--slate-800)' }}>{nextHospitalName}</strong></div>
+                      )}
+                      <div>
+                        Patient: <strong style={{ color: 'var(--slate-800)' }}>{nextAppt.patientType === 'DEPENDENT' ? (nextAppt.patientName || 'Family Member') : 'Self'}</strong>
+                        {nextAppt.status ? ` • ${String(nextAppt.status).toUpperCase()}` : ''}
+                      </div>
+                      {(nextAppt.paymentStatus || nextAppt.feeSnapshotPaise !== undefined || nextAppt.amountPaidPaise !== undefined) && (
+                        <div>
+                          Payment: <strong style={{ color: 'var(--slate-800)' }}>{String(nextAppt.paymentStatus || 'confirmed').toUpperCase()}</strong>
+                          {typeof (nextAppt.amountPaidPaise ?? nextAppt.feeSnapshotPaise) === 'number'
+                            ? ` (₹${((nextAppt.amountPaidPaise ?? nextAppt.feeSnapshotPaise) / 100).toFixed(2)})`
+                            : ''}
+                        </div>
+                      )}
+                      {(nextAppt.appointmentId || nextAppt._id) && (
+                        <div style={{ color: 'var(--slate-400)', fontSize: '0.72rem' }}>
+                          Ref: #{String(nextAppt.appointmentId || nextAppt._id).slice(-8)}
+                        </div>
+                      )}
                     </div>
                   </>
                 ) : (
