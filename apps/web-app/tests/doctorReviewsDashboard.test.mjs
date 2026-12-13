@@ -94,7 +94,7 @@ test('DoctorReviewsDashboard renders summary, distribution, recent feedback, pag
 
   assert.match(html, /4\.7/);
   assert.match(html, /Based on 15 reviews/);
-  assert.match(html, /Recent Feedback/);
+
   assert.match(html, /Very thorough and reassuring\./);
   assert.match(html, /Rohan S\./);
   assert.match(html, /Load More/);

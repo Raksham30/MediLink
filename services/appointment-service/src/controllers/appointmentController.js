@@ -1823,6 +1823,136 @@ const rescheduleAppointment = async (req, res, next) => {
   }
 };
 
+/**
+ * GET /api/appointments/admin/analytics
+ * Admin-only cross-facility appointment & booking metrics.
+ */
+const getAdminBookingAnalytics = async (req, res, next) => {
+  try {
+    if (req.user?.role !== 'admin') {
+      return res.status(403).json({
+        success: false,
+        code: 403,
+        message: 'Admin access required to view booking analytics.',
+      });
+    }
+
+    const [statusAgg, hospitalAgg, dailyAgg] = await Promise.all([
+      Appointment.aggregate([
+        {
+          $group: {
+            _id: '$status',
+            count: { $sum: 1 },
+          },
+        },
+      ]),
+      Appointment.aggregate([
+        {
+          $group: {
+            _id: '$hospitalId',
+            total: { $sum: 1 },
+            scheduled: {
+              $sum: { $cond: [{ $eq: ['$status', 'scheduled'] }, 1, 0] },
+            },
+            completed: {
+              $sum: { $cond: [{ $eq: ['$status', 'completed'] }, 1, 0] },
+            },
+            cancelled: {
+              $sum: { $cond: [{ $eq: ['$status', 'cancelled'] }, 1, 0] },
+            },
+          },
+        },
+        { $sort: { total: -1 } },
+        { $limit: 10 },
+      ]),
+      Appointment.aggregate([
+        {
+          $group: {
+            _id: {
+              $dateToString: {
+                format: '%Y-%m-%d',
+                date: '$date',
+                timezone: 'Asia/Kolkata',
+              },
+            },
+            total: { $sum: 1 },
+            scheduled: {
+              $sum: { $cond: [{ $eq: ['$status', 'scheduled'] }, 1, 0] },
+            },
+            completed: {
+              $sum: { $cond: [{ $eq: ['$status', 'completed'] }, 1, 0] },
+            },
+            cancelled: {
+              $sum: { $cond: [{ $eq: ['$status', 'cancelled'] }, 1, 0] },
+            },
+          },
+        },
+        { $sort: { _id: 1 } },
+        { $limit: 14 },
+      ]),
+    ]);
+
+    const countsByStatus = {
+      scheduled: 0,
+      completed: 0,
+      cancelled: 0,
+    };
+
+    for (const row of statusAgg) {
+      if (row._id && Object.prototype.hasOwnProperty.call(countsByStatus, row._id)) {
+        countsByStatus[row._id] = row.count;
+      }
+    }
+
+    const total =
+      countsByStatus.scheduled + countsByStatus.completed + countsByStatus.cancelled;
+
+    const byStatus = [
+      { status: 'scheduled', label: 'Scheduled', count: countsByStatus.scheduled },
+      { status: 'completed', label: 'Completed', count: countsByStatus.completed },
+      { status: 'cancelled', label: 'Cancelled', count: countsByStatus.cancelled },
+    ];
+
+    const byHospital = hospitalAgg.map((h) => ({
+      hospitalId: String(h._id || ''),
+      total: h.total,
+      scheduled: h.scheduled,
+      completed: h.completed,
+      cancelled: h.cancelled,
+    }));
+
+    const dailyTrend = dailyAgg.map((entry) => {
+      const [y, m, d] = String(entry._id).split('-').map(Number);
+      const localDate = new Date(y, (m || 1) - 1, d || 1);
+      return {
+        date: entry._id,
+        label: localDate.toLocaleDateString('en-US', { month: 'short', day: 'numeric' }),
+        total: entry.total || 0,
+        scheduled: entry.scheduled || 0,
+        completed: entry.completed || 0,
+        cancelled: entry.cancelled || 0,
+      };
+    });
+
+    return res.status(200).json({
+      success: true,
+      data: {
+        summary: {
+          total,
+          scheduled: countsByStatus.scheduled,
+          completed: countsByStatus.completed,
+          cancelled: countsByStatus.cancelled,
+        },
+        byStatus,
+        byHospital,
+        dailyTrend,
+      },
+    });
+  } catch (error) {
+    return next(error);
+  }
+};
+
 module.exports = {
   createAppointment,
   getHoldInternal,
@@ -1842,4 +1972,5 @@ module.exports = {
   getAppointmentById,
   getCancellationEvent,
   listCancellationEvents,
+  getAdminBookingAnalytics,
 };

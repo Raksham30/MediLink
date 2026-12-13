@@ -1,6 +1,8 @@
 import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
+import { ArrowLeft } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
+import Navbar from '../components/Navbar';
 import AvatarUploader from '../components/AvatarUploader';
 import ProfileCompletenessCard from '../components/ProfileCompletenessCard';
 import ContactVerificationPanel from '../components/ContactVerificationPanel';
@@ -176,49 +178,45 @@ export default function DoctorProfilePage() {
 
   if (loading) {
     return (
-      <div style={{ maxWidth: '980px', margin: '32px auto', padding: '0 20px', color: '#64748b' }}>
-        Loading doctor profile...
+      <div className="app-layout">
+        {authContext ? <Navbar /> : null}
+        <main className="main-content">
+          <div className="card" style={{ textAlign: 'center', padding: '2.5rem', color: 'var(--slate-500)' }}>
+            Loading doctor profile...
+          </div>
+        </main>
       </div>
     );
   }
 
-  const verifStatus = doctorProfile?.verificationStatus || 'NOT_SUBMITTED';
-  const badgeStyle = STATUS_BADGE_STYLES[verifStatus] || STATUS_BADGE_STYLES.NOT_SUBMITTED;
-
   return (
-    <div style={{ maxWidth: '980px', margin: '0 auto', padding: '24px 20px 48px' }}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '20px', flexWrap: 'wrap', gap: '12px' }}>
-        <div>
-          <Link to="/doctor" style={{ color: '#0d9488', fontWeight: 600, fontSize: '0.88rem', textDecoration: 'none' }}>
-            &larr; Back to Doctor Dashboard
+    <div className="app-layout">
+      {authContext ? <Navbar /> : null}
+      <main className="main-content">
+        <div style={{ marginBottom: '1rem' }}>
+          <Link
+            to="/doctor"
+            className="btn btn-secondary btn-sm"
+            style={{ display: 'inline-flex', alignItems: 'center', gap: '0.375rem', textDecoration: 'none' }}
+          >
+            <ArrowLeft size={16} />
+            <span>Back to Doctor Dashboard</span>
           </Link>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '12px', marginTop: '6px', flexWrap: 'wrap' }}>
-            <h1 style={{ margin: 0, fontSize: '1.6rem', color: '#0f172a' }}>Doctor Profile &amp; Credentials</h1>
-            <span
-              style={{
-                fontSize: '0.8rem',
-                fontWeight: 700,
-                padding: '4px 12px',
-                borderRadius: '999px',
-                background: badgeStyle.bg,
-                color: badgeStyle.color,
-              }}
-            >
-              {badgeStyle.label}
-            </span>
-          </div>
-          {verifStatus === 'VERIFIED' && (
-            <p style={{ margin: '6px 0 0', fontSize: '0.85rem', color: '#047857', fontWeight: 600 }}>
-              {doctorProfile?.verifiedBadgeText || 'Professional credentials reviewed by MediLink.'}
+        </div>
+
+        <div className="page-header">
+          <div>
+            <h1 className="page-title">Doctor Profile</h1>
+            <p className="page-subtitle">
+              Manage your public profile photo, professional details, and consultation settings.
             </p>
+          </div>
+          {dirty && (
+            <span className="badge status-pending">
+              Unsaved changes
+            </span>
           )}
         </div>
-        {dirty && (
-          <span style={{ fontSize: '0.82rem', fontWeight: 600, color: '#b45309', background: '#fef3c7', padding: '5px 12px', borderRadius: '999px' }}>
-            Unsaved changes
-          </span>
-        )}
-      </div>
 
       {toast && (
         <div style={{ marginBottom: '16px', padding: '12px 16px', borderRadius: '12px', background: '#ecfdf5', color: '#047857', border: '1px solid #a7f3d0', fontWeight: 600 }}>
@@ -236,8 +234,8 @@ export default function DoctorProfilePage() {
         <ProfileCompletenessCard completeness={doctorProfile?.completeness} title="Doctor Profile Completeness" />
 
         {/* Photo Upload */}
-        <div style={{ background: '#ffffff', border: '1px solid #e2e8f0', borderRadius: '14px', padding: '20px' }}>
-          <h3 style={{ margin: '0 0 14px', fontSize: '1.05rem', color: '#0f172a' }}>Public Profile Photo</h3>
+        <div className="card">
+          <h3 style={{ margin: '0 0 14px', fontSize: '1.05rem', color: 'var(--slate-900)' }}>Public Profile Photo</h3>
           <AvatarUploader
             name={doctorProfile?.professionalName || user?.name}
             hasAvatar={Boolean(user?.hasAvatar)}
@@ -401,93 +399,8 @@ export default function DoctorProfilePage() {
             </button>
           </div>
         </form>
-
-        {/* Credential Verification Submission */}
-        <div style={{ background: '#ffffff', border: '1px solid #e2e8f0', borderRadius: '14px', padding: '22px' }}>
-          <h3 style={{ margin: '0 0 8px', fontSize: '1.05rem', color: '#0f172a' }}>
-            Professional Credential Verification
-          </h3>
-          {(verifStatus === 'REJECTED' || verifStatus === 'REVOKED') && doctorProfile?.lastRejectionReason && (
-            <div style={{ margin: '10px 0', padding: '10px 14px', borderRadius: '10px', background: '#fef2f2', color: '#b91c1c', border: '1px solid #fecaca', fontSize: '0.86rem' }}>
-              <strong>Reason:</strong> {doctorProfile.lastRejectionReason}
-            </div>
-          )}
-
-          <form onSubmit={handleSubmitVerification} style={{ display: 'grid', gap: '12px', marginTop: '12px' }}>
-            <label style={{ display: 'grid', gap: '6px', fontSize: '0.86rem', fontWeight: 600, color: '#334155' }}>
-              Upload Supporting Documents (PDF, JPEG, PNG, WebP — max 5 files, 5 MB each)
-              <input
-                type="file"
-                multiple
-                accept="application/pdf,image/jpeg,image/png,image/webp"
-                onChange={(e) => setVerifyFiles(Array.from(e.target.files || []))}
-              />
-            </label>
-
-            <label style={{ display: 'grid', gap: '6px', fontSize: '0.86rem', fontWeight: 600, color: '#334155' }}>
-              Notes for Reviewer (Optional)
-              <input
-                type="text"
-                value={verifyNotes}
-                onChange={(e) => setVerifyNotes(e.target.value)}
-                placeholder="Any context about your registration or degree certificates"
-                style={{ padding: '10px 12px', borderRadius: '10px', border: '1px solid #cbd5e1', fontSize: '0.9rem' }}
-              />
-            </label>
-
-            <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
-              <button
-                type="submit"
-                disabled={submittingVerif || verifyFiles.length === 0}
-                style={{
-                  padding: '10px 18px',
-                  borderRadius: '10px',
-                  border: 'none',
-                  background: '#0f172a',
-                  color: '#fff',
-                  fontWeight: 700,
-                  cursor: submittingVerif || verifyFiles.length === 0 ? 'not-allowed' : 'pointer',
-                  opacity: submittingVerif || verifyFiles.length === 0 ? 0.6 : 1,
-                }}
-              >
-                {submittingVerif ? 'Submitting...' : 'Submit for MediLink Verification'}
-              </button>
-            </div>
-          </form>
-
-          {verificationData?.submissions?.length > 0 && (
-            <div style={{ marginTop: '18px', borderTop: '1px solid #e2e8f0', paddingTop: '14px' }}>
-              <h4 style={{ margin: '0 0 10px', fontSize: '0.92rem', color: '#334155' }}>Submission History</h4>
-              <div style={{ display: 'grid', gap: '8px' }}>
-                {verificationData.submissions.map((sub) => (
-                  <div
-                    key={sub.id}
-                    style={{
-                      display: 'flex',
-                      justifyContent: 'space-between',
-                      alignItems: 'center',
-                      padding: '10px 12px',
-                      borderRadius: '10px',
-                      background: '#f8fafc',
-                      fontSize: '0.84rem',
-                    }}
-                  >
-                    <div>
-                      <strong>{sub.status}</strong> — {sub.documents?.length || 0} document(s)
-                      {sub.decisionReason && (
-                        <div style={{ color: '#64748b', marginTop: '2px' }}>Reason: {sub.decisionReason}</div>
-                      )}
-                    </div>
-                    <span style={{ color: '#64748b' }}>
-                      {sub.submittedAt ? new Date(sub.submittedAt).toLocaleDateString() : ''}
-                    </span>
-                  </div>
-                ))}
-              </div>
-            </div>
-          )}
-        </div>
       </div>
+      </main>
     </div>
   );
 }

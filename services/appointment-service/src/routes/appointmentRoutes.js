@@ -9,6 +9,7 @@ const {
   getAppointmentById,
   getCancellationEvent,
   listCancellationEvents,
+  getAdminBookingAnalytics,
 } = require('../controllers/appointmentController');
 const {
   getAvailableSlots,
@@ -29,6 +30,9 @@ router.delete('/slots/hold/:holdId', strictAuthenticate, releaseHold);
 
 // ── Notification System Integration ──────────────────────────
 router.get('/events/cancellations', strictAuthenticate, listCancellationEvents);
+
+// ── Admin Analytics ──────────────────────────────────────────
+router.get('/admin/analytics', strictAuthenticate, getAdminBookingAnalytics);
 
 // ── Appointment Booking & Specific Filter Lookups ────────────
 router.post('/', strictAuthenticate, createAppointment);

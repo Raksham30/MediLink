@@ -3,6 +3,7 @@ import { Link, useLocation } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import Navbar from '../components/Navbar';
 import HospitalDiscoverySection from '../components/HospitalDiscoverySection';
+import PaymentHistorySection from '../components/PaymentHistorySection';
 import BookingModal from '../components/BookingModal';
 import { fetchHospitalDetailById } from '../utils/locationsApi';
 import CancellationModal from '../components/CancellationModal';
@@ -39,7 +40,9 @@ import {
   Stethoscope,
   ArrowLeft,
   Clock,
+  Check,
   CheckCircle,
+  Copy,
   AlertCircle,
   Lock,
   RefreshCw,
@@ -167,6 +170,7 @@ export default function PatientDashboard() {
   // ── This patient's existing appointments & cancellation state ──
   const [appointments, setAppointments] = useState([]);
   const [appointmentsTab, setAppointmentsTab] = useState('upcoming'); // 'upcoming' | 'all' | 'past'
+  const [copiedPatientId, setCopiedPatientId] = useState(false);
   const [patientTypeFilter, setPatientTypeFilter] = useState('ALL'); // 'ALL' | 'SELF' | 'DEPENDENT'
   const [loadingAppointments, setLoadingAppointments] = useState(true);
   const [appointmentsError, setAppointmentsError] = useState(null);
@@ -542,11 +546,18 @@ export default function PatientDashboard() {
   // Derived filtered appointments
   const nowMs = Date.now();
   const upcomingAppointments = appointments
-    .filter((a) => a.status === 'scheduled' && new Date(a.date).getTime() >= nowMs)
+    .filter(
+      (a) =>
+        String(a.status || '').toLowerCase() === 'scheduled' &&
+        new Date(a.date).getTime() >= nowMs
+    )
     .sort((a, b) => new Date(a.date) - new Date(b.date));
 
   const pastAppointments = appointments
-    .filter((a) => a.status === 'cancelled' || new Date(a.date).getTime() < nowMs)
+    .filter((a) => {
+      const s = String(a.status || '').toLowerCase();
+      return s === 'completed' || s === 'cancelled' || new Date(a.date).getTime() < nowMs;
+    })
     .sort((a, b) => new Date(b.date) - new Date(a.date));
 
   const allSortedAppointments = [...appointments].sort(
@@ -557,8 +568,8 @@ export default function PatientDashboard() {
     appointmentsTab === 'upcoming'
       ? upcomingAppointments
       : appointmentsTab === 'past'
-      ? pastAppointments
-      : allSortedAppointments;
+        ? pastAppointments
+        : allSortedAppointments;
 
   const displayedAppointments = baseDisplayedAppointments.filter((appt) => {
     if (patientTypeFilter === 'SELF') {
@@ -587,6 +598,37 @@ export default function PatientDashboard() {
       }
     }
   }
+
+  const formatDoctorFallback = (doctorId) => {
+    const raw = String(doctorId || '');
+    if (raw.toLowerCase().startsWith('demo-doc-')) {
+      const spec = raw
+        .slice('demo-doc-'.length)
+        .replace(/[-_]+/g, ' ')
+        .trim();
+      if (spec && !/^\d+$/.test(spec)) {
+        const titled = spec.replace(/\b\w/g, (c) => c.toUpperCase());
+        return { doctorName: 'Dr. MediLink Specialist', specialization: titled };
+      }
+      return { doctorName: 'Dr. MediLink Specialist', specialization: 'General Medicine' };
+    }
+    return { doctorName: 'Dr. MediLink Physician', specialization: 'Consultation' };
+  };
+
+  const formattedPatientId = user?.id
+    ? `ML-${String(user.id).slice(-4).toUpperCase()}`
+    : 'ML-0000';
+
+  const handleCopyPatientId = async () => {
+    if (!user?.id) return;
+    try {
+      await navigator.clipboard.writeText(String(user.id));
+      setCopiedPatientId(true);
+      setTimeout(() => setCopiedPatientId(false), 2000);
+    } catch {
+      // Ignore clipboard errors in restricted environments
+    }
+  };
 
   const closeReviewModal = () => {
     if (reviewActionSubmitting) return;
@@ -699,35 +741,126 @@ export default function PatientDashboard() {
           </div>
         </div>
 
-        {/* AI Health Assistant Entry Card */}
+        {/* Top Row (2-Column Split): AI Health Assistant (65%) + Next Upcoming Visit (35%) */}
         <div
-          className="card"
           style={{
-            marginBottom: '1.5rem',
-            background: 'linear-gradient(135deg, #f0fdfa 0%, #ffffff 100%)',
-            border: '1px solid #99f6e4',
             display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
             flexWrap: 'wrap',
-            gap: '1rem',
+            gap: '1.25rem',
+            marginBottom: '1.5rem',
+            alignItems: 'stretch',
           }}
         >
-          <div>
-            <h2 style={{ fontSize: '1.1rem', fontWeight: 700, color: '#0f766e', margin: '0 0 0.25rem' }}>
-              Not sure which doctor to consult?
-            </h2>
-            <p style={{ fontSize: '0.88rem', color: 'var(--slate-600)', margin: 0 }}>
-              Describe your symptoms to MediLink AI to get care navigation guidance and matched specialists near you.
-            </p>
-          </div>
-          <Link
-            to="/ai-assistant"
-            className="btn btn-primary"
-            style={{ textDecoration: 'none' }}
+          {/* Left: AI Health Assistant Entry Card (~65%) */}
+          <div
+            className="card"
+            style={{
+              flex: '1.85 1 420px',
+              background: 'linear-gradient(135deg, #f0fdfa 0%, #ffffff 100%)',
+              border: '1px solid #99f6e4',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              flexWrap: 'wrap',
+              gap: '1rem',
+            }}
           >
-            Chat with AI
-          </Link>
+            <div style={{ flex: '1 1 260px' }}>
+              <h2 style={{ fontSize: '1.1rem', fontWeight: 700, color: '#0f766e', margin: '0 0 0.25rem' }}>
+                Not sure which doctor to consult?
+              </h2>
+              <p style={{ fontSize: '0.88rem', color: 'var(--slate-600)', margin: 0 }}>
+                Describe your symptoms to MediLink AI to get care navigation guidance and matched specialists near you.
+              </p>
+            </div>
+            <Link
+              to="/ai-assistant"
+              className="btn btn-primary"
+              style={{ textDecoration: 'none', flexShrink: 0 }}
+            >
+              Chat with AI
+            </Link>
+          </div>
+
+          {/* Right: Compact Upcoming Appointment Summary Card (~35%) */}
+          {(() => {
+            const nextAppt = upcomingAppointments[0] || null;
+            let countdownLabel = '';
+            if (nextAppt?.appointmentDate) {
+              const today = new Date();
+              today.setHours(0, 0, 0, 0);
+              const apptDate = new Date(nextAppt.appointmentDate);
+              apptDate.setHours(0, 0, 0, 0);
+              const diffDays = Math.round((apptDate.getTime() - today.getTime()) / (1000 * 60 * 60 * 24));
+              if (diffDays === 0) countdownLabel = 'Today';
+              else if (diffDays === 1) countdownLabel = 'Tomorrow';
+              else if (diffDays > 1) countdownLabel = `In ${diffDays} days`;
+            }
+            return (
+              <div
+                className="card"
+                style={{
+                  flex: '1 1 260px',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  justifyContent: 'space-between',
+                  gap: '0.75rem',
+                }}
+              >
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.5rem' }}>
+                  <span style={{ fontSize: '0.75rem', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.04em', color: 'var(--slate-500)' }}>
+                    Next Visit
+                  </span>
+                  {countdownLabel && (
+                    <span className="badge status-scheduled" style={{ fontSize: '0.72rem' }}>
+                      {countdownLabel}
+                    </span>
+                  )}
+                </div>
+
+                {nextAppt ? (
+                  <>
+                    <div>
+                      <div style={{ fontWeight: 700, color: 'var(--slate-900)', fontSize: '0.95rem' }}>
+                        {nextAppt.doctorName || 'Doctor'}
+                      </div>
+                      <div style={{ fontSize: '0.8rem', color: 'var(--slate-500)', marginTop: '0.15rem' }}>
+                        {nextAppt.appointmentDate
+                          ? new Date(nextAppt.appointmentDate).toLocaleDateString('en-US', {
+                              month: 'short',
+                              day: 'numeric',
+                              year: 'numeric',
+                            })
+                          : 'Upcoming'}
+                        {nextAppt.timeSlot ? ` • ${nextAppt.timeSlot}` : ''}
+                      </div>
+                    </div>
+                    <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
+                      <Link
+                        to={`/patient/consultations/${nextAppt.appointmentId}`}
+                        className="btn btn-primary btn-sm"
+                        style={{ textDecoration: 'none', flex: 1, justifyContent: 'center' }}
+                      >
+                        Join
+                      </Link>
+                      <button
+                        type="button"
+                        className="btn btn-secondary btn-sm"
+                        style={{ flex: 1, justifyContent: 'center' }}
+                        onClick={() => setRescheduleAppt(nextAppt)}
+                      >
+                        Reschedule
+                      </button>
+                    </div>
+                  </>
+                ) : (
+                  <div style={{ fontSize: '0.85rem', color: 'var(--slate-500)' }}>
+                    No upcoming appointments scheduled.
+                  </div>
+                )}
+              </div>
+            );
+          })()}
         </div>
 
         {/* Patient Profile Card */}
@@ -823,8 +956,20 @@ export default function PatientDashboard() {
               <span style={{ fontSize: '0.75rem', color: 'var(--slate-500)', fontWeight: 600, textTransform: 'uppercase' }}>
                 Patient ID
               </span>
-              <div style={{ marginTop: '0.2rem' }}>
-                <span className="code-chip">{user?.id}</span>
+              <div style={{ marginTop: '0.2rem', display: 'inline-flex', alignItems: 'center', gap: '0.5rem' }}>
+                <span className="code-chip" title={user?.id || ''}>
+                  {formattedPatientId}
+                </span>
+                <button
+                  type="button"
+                  onClick={handleCopyPatientId}
+                  className="btn btn-secondary btn-sm"
+                  style={{ padding: '0.2rem 0.5rem', fontSize: '0.75rem', display: 'inline-flex', alignItems: 'center', gap: '0.25rem' }}
+                  title="Copy full Patient ID"
+                >
+                  {copiedPatientId ? <Check size={13} style={{ color: 'var(--primary-600)' }} /> : <Copy size={13} />}
+                  <span>{copiedPatientId ? 'Copied' : 'Copy'}</span>
+                </button>
               </div>
             </div>
           </div>
@@ -965,9 +1110,9 @@ export default function PatientDashboard() {
                         key={doctor.doctorId}
                         className="card card-clickable"
                         onClick={() => chooseDoctor(doctor)}
-                        style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.75rem' }}
+                        style={{ display: 'flex', flexDirection: 'column', justifyContent: 'space-between', gap: '0.85rem' }}
                       >
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', minWidth: 0 }}>
                           <div style={{
                             width: '40px', height: '40px', borderRadius: '50%',
                             backgroundColor: 'var(--primary-100)', color: 'var(--primary-800)',
@@ -976,7 +1121,7 @@ export default function PatientDashboard() {
                           }}>
                             {doctor.name ? doctor.name.charAt(0) : 'D'}
                           </div>
-                          <div>
+                          <div style={{ minWidth: 0 }}>
                             <div style={{ fontWeight: 700, color: 'var(--slate-900)' }}>{doctor.name}</div>
                             <div style={{ fontSize: '0.8125rem', color: 'var(--slate-500)' }}>{doctor.specialization}</div>
                             <div style={{ marginTop: '0.25rem' }}>
@@ -984,7 +1129,7 @@ export default function PatientDashboard() {
                             </div>
                           </div>
                         </div>
-                        <div style={{ textAlign: 'right', flexShrink: 0, display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: '0.35rem' }}>
+                        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.5rem', paddingTop: '0.65rem', borderTop: '1px solid var(--slate-100)' }}>
                           <span className="badge doctor" style={{ fontSize: '0.75rem', textTransform: 'none' }}>
                             {formatFeeDisplay(docFee)}
                           </span>
@@ -992,7 +1137,7 @@ export default function PatientDashboard() {
                             to={`/doctors/${encodeURIComponent(doctor.doctorId)}`}
                             onClick={(e) => e.stopPropagation()}
                             className="review-link"
-                            style={{ fontSize: '0.75rem' }}
+                            style={{ fontSize: '0.75rem', whiteSpace: 'nowrap' }}
                           >
                             View Reviews
                           </Link>
@@ -1137,8 +1282,8 @@ export default function PatientDashboard() {
                       daysAhead === 0
                         ? 'Today'
                         : daysAhead === 1
-                        ? 'Tomorrow'
-                        : d.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
+                          ? 'Tomorrow'
+                          : d.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
 
                     const isSelected = selectedDate === dateStr;
 
@@ -1557,8 +1702,8 @@ export default function PatientDashboard() {
                 {appointmentsTab === 'upcoming'
                   ? 'No Upcoming Appointments'
                   : appointmentsTab === 'past'
-                  ? 'No Past or Cancelled Appointments'
-                  : 'No Appointments Yet'}
+                    ? 'No Past or Cancelled Appointments'
+                    : 'No Appointments Yet'}
               </div>
               <p className="placeholder-text">
                 {appointmentsTab === 'upcoming'
@@ -1588,8 +1733,23 @@ export default function PatientDashboard() {
                             <span>{new Date(appt.date).toLocaleString()}</span>
                           </div>
                         </td>
-                        <td>
-                          <span className="code-chip">{appt.doctorId}</span>
+                        <td title={appt.doctorId || ''}>
+                          {(() => {
+                            const meta = doctorMetaById[appt.doctorId];
+                            const fallback = formatDoctorFallback(appt.doctorId);
+                            const docName = meta?.doctorName || appt.doctorName || fallback.doctorName;
+                            const docSpec = meta?.specialization || appt.specialization || fallback.specialization;
+                            return (
+                              <div>
+                                <div style={{ fontWeight: 600, color: 'var(--slate-800)' }}>
+                                  {docName}
+                                </div>
+                                <div style={{ fontSize: '0.75rem', color: 'var(--slate-500)', marginTop: '0.1rem' }}>
+                                  {docSpec}
+                                </div>
+                              </div>
+                            );
+                          })()}
                         </td>
                         <td>
                           <div style={{ fontWeight: 600, color: 'var(--slate-800)' }}>
@@ -1753,124 +1913,25 @@ export default function PatientDashboard() {
         </div>
 
         {/* My Payment History */}
-        <div className="card">
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '1.25rem' }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
-              <div className="stat-icon-wrapper" style={{ width: '40px', height: '40px', backgroundColor: 'var(--primary-50)', color: 'var(--primary-700)' }}>
-                <CreditCard size={22} />
-              </div>
-              <div>
-                <h2 style={{ fontSize: '1.25rem', fontWeight: 700, color: 'var(--slate-900)' }}>
-                  Payment Transaction History
-                </h2>
-                <p style={{ fontSize: '0.8125rem', color: 'var(--slate-500)' }}>
-                  Your Razorpay consultation payments, appointment confirmations, and refunds
-                </p>
-              </div>
-            </div>
-            <button
-              type="button"
-              className="btn btn-secondary btn-sm"
-              onClick={fetchPaymentHistory}
-              disabled={loadingPayments}
-              style={{ display: 'flex', alignItems: 'center', gap: '0.375rem' }}
-            >
-              <RefreshCw size={14} className={loadingPayments ? 'spin' : ''} /> Refresh
-            </button>
-          </div>
-
-          {loadingPayments ? (
-            <p style={{ color: 'var(--slate-500)' }}>Loading payment transactions...</p>
-          ) : paymentsError ? (
-            <div className="alert alert-error" style={{ margin: 0 }}>
-              <AlertCircle size={18} style={{ flexShrink: 0 }} />
-              <div>{paymentsError}</div>
-            </div>
-          ) : payments.length === 0 ? (
-            <div className="placeholder-box" style={{ minHeight: '130px' }}>
-              <div className="placeholder-icon">
-                <CreditCard size={24} />
-              </div>
-              <div className="placeholder-title">No Payment Transactions Yet</div>
-              <p className="placeholder-text">
-                Completed and attempted consultation payments will appear here.
-              </p>
-            </div>
-          ) : (
-            <div className="table-container">
-              <table className="data-table">
-                <thead>
-                  <tr>
-                    <th>Reference</th>
-                    <th>Hospital &amp; Doctor</th>
-                    <th>Appointment Date</th>
-                    <th>Amount</th>
-                    <th>Payment Date</th>
-                    <th>Payment Status</th>
-                    <th>Booking / Refund</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {payments.map((tx) => (
-                    <tr key={tx.paymentId}>
-                      <td>
-                        <div className="code-chip" style={{ fontSize: '0.75rem' }}>
-                          {tx.razorpayPaymentId || tx.razorpayOrderId || tx.paymentId?.slice(-10)}
-                        </div>
-                      </td>
-                      <td>
-                        <div style={{ fontWeight: 600, color: 'var(--slate-900)' }}>
-                          {tx.hospitalName || tx.hospitalId}
-                        </div>
-                        <div style={{ fontSize: '0.8125rem', color: 'var(--slate-500)' }}>
-                          {tx.doctorName || tx.doctorId}
-                        </div>
-                      </td>
-                      <td>
-                        {tx.appointmentDate
-                          ? new Date(tx.appointmentDate).toLocaleString()
-                          : '—'}
-                      </td>
-                      <td style={{ fontWeight: 700, color: 'var(--slate-900)' }}>
-                        {formatINR(tx.amount)}
-                      </td>
-                      <td style={{ fontSize: '0.8125rem', color: 'var(--slate-600)' }}>
-                        {tx.paidAt
-                          ? new Date(tx.paidAt).toLocaleString()
-                          : new Date(tx.createdAt).toLocaleString()}
-                      </td>
-                      <td>
-                        <span
-                          className={`badge ${
-                            tx.status === 'captured'
-                              ? 'status-confirmed'
-                              : tx.status === 'failed' || tx.status === 'expired'
-                              ? 'status-cancelled'
-                              : 'status-pending'
-                          }`}
-                        >
-                          {tx.status}
-                        </span>
-                      </td>
-                      <td>
-                        <div style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
-                          <span style={{ fontSize: '0.8125rem', fontWeight: 600, color: 'var(--slate-700)' }}>
-                            {tx.bookingStatus}
-                          </span>
-                          {tx.refundStatus && tx.refundStatus !== 'none' && (
-                            <span style={{ fontSize: '0.75rem', color: 'var(--info-700)' }}>
-                              Refund: {tx.refundStatus}
-                            </span>
-                          )}
-                        </div>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
-        </div>
+        <PaymentHistorySection
+          payments={payments}
+          loading={loadingPayments}
+          error={paymentsError}
+          onRefresh={fetchPaymentHistory}
+          doctorMetaById={doctorMetaById}
+          onBookAppointment={() => {
+            setStep(STEP.HOSPITALS);
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+          }}
+          onRetryPayment={(tx) => {
+            if (tx?.holdId) {
+              navigate(`/checkout?holdId=${encodeURIComponent(tx.holdId)}`);
+            } else {
+              setStep(STEP.HOSPITALS);
+              window.scrollTo({ top: 0, behavior: 'smooth' });
+            }
+          }}
+        />
       </main>
 
       {/* 5-Minute Slot Hold Booking Modal */}

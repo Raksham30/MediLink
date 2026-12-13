@@ -4,6 +4,9 @@ import { useLocation } from '../context/LocationContext';
 import { discoverHospitalsApi, getDiscoveryDefaultLimit } from '../utils/locationsApi';
 import HospitalDiscoveryCard from './HospitalDiscoveryCard';
 
+const QUICK_FILTERS = ['All', 'General Medicine', 'Cardiology', 'Pediatrics', '< 5 km'];
+const INITIAL_HOSPITALS_LIMIT = 6;
+
 export default function HospitalDiscoverySection({ onSelectHospital, selectingHospitalId = null }) {
   let locContext = null;
   try {
@@ -29,6 +32,8 @@ export default function HospitalDiscoverySection({ onSelectHospital, selectingHo
   const [loading, setLoading] = useState(true);
   const [loadingMore, setLoadingMore] = useState(false);
   const [error, setError] = useState('');
+  const [activeFilter, setActiveFilter] = useState('All');
+  const [showAllHospitals, setShowAllHospitals] = useState(false);
 
   const requestIdRef = useRef(0);
   const abortRef = useRef(null);
@@ -210,7 +215,10 @@ export default function HospitalDiscoverySection({ onSelectHospital, selectingHo
           <input
             type="text"
             value={searchInput}
-            onChange={(e) => setSearchInput(e.target.value)}
+            onChange={(e) => {
+              setSearchInput(e.target.value);
+              setShowAllHospitals(false);
+            }}
             placeholder="Search by hospital name or locality"
             aria-label="Search hospitals by name or locality"
             style={{
@@ -223,6 +231,46 @@ export default function HospitalDiscoverySection({ onSelectHospital, selectingHo
             }}
           />
         </div>
+      </div>
+
+      {/* Quick Filter Pills */}
+      <div
+        style={{
+          display: 'flex',
+          alignItems: 'center',
+          gap: '8px',
+          flexWrap: 'wrap',
+          marginBottom: '1.125rem',
+        }}
+        role="group"
+        aria-label="Quick hospital filters"
+      >
+        {QUICK_FILTERS.map((pill) => {
+          const isActive = activeFilter === pill;
+          return (
+            <button
+              key={pill}
+              type="button"
+              onClick={() => {
+                setActiveFilter(pill);
+                setShowAllHospitals(false);
+              }}
+              style={{
+                padding: '6px 14px',
+                borderRadius: '999px',
+                border: isActive ? '1px solid #0d9488' : '1px solid #e2e8f0',
+                background: isActive ? '#ecfdf5' : '#ffffff',
+                color: isActive ? '#047857' : '#475569',
+                fontSize: '0.82rem',
+                fontWeight: 600,
+                cursor: 'pointer',
+                transition: 'all 0.15s ease',
+              }}
+            >
+              {pill}
+            </button>
+          );
+        })}
       </div>
 
       {/* Loading Skeletons */}
@@ -320,43 +368,99 @@ export default function HospitalDiscoverySection({ onSelectHospital, selectingHo
       )}
 
       {/* Hospital Grid */}
-      {!loading && !error && hospitals.length > 0 && (
-        <>
-          <div className="medilink-discovery-grid">
-            {hospitals.map((hospital) => (
-              <HospitalDiscoveryCard
-                key={hospital.id}
-                hospital={hospital}
-                mode={resolvedMode}
-                busy={selectingHospitalId === hospital.id}
-                onViewDoctors={onSelectHospital}
-              />
-            ))}
-          </div>
+      {!loading && !error && hospitals.length > 0 && (() => {
+        const filteredHospitals = hospitals.filter((hospital) => {
+          if (activeFilter === 'All') return true;
+          if (activeFilter === '< 5 km') {
+            return typeof hospital.distanceMeters === 'number' && hospital.distanceMeters <= 5000;
+          }
+          const specs = Array.isArray(hospital.specializations) ? hospital.specializations : [];
+          return specs.some((s) => String(s).toLowerCase() === activeFilter.toLowerCase());
+        });
 
-          {pagination.hasMore && (
-            <div style={{ display: 'flex', justifyContent: 'center', marginTop: '1.5rem' }}>
+        if (filteredHospitals.length === 0) {
+          return (
+            <div className="placeholder-box" style={{ minHeight: '160px', padding: '24px' }}>
+              <div className="placeholder-title">No hospitals match &ldquo;{activeFilter}&rdquo;</div>
+              <p className="placeholder-text" style={{ marginBottom: '12px' }}>
+                Try another filter pill or clear the filter to view all available hospitals.
+              </p>
               <button
                 type="button"
-                disabled={loadingMore}
-                onClick={() => fetchPage({ pageToLoad: (pagination.page || 1) + 1, append: true })}
-                style={{
-                  padding: '10px 24px',
-                  borderRadius: '10px',
-                  border: '1px solid #0d9488',
-                  background: '#ffffff',
-                  color: '#0f766e',
-                  fontWeight: 700,
-                  fontSize: '0.9rem',
-                  cursor: loadingMore ? 'not-allowed' : 'pointer',
-                }}
+                className="btn btn-secondary btn-sm"
+                onClick={() => setActiveFilter('All')}
               >
-                {loadingMore ? 'Loading more...' : 'Load More Hospitals'}
+                Show All Hospitals
               </button>
             </div>
-          )}
-        </>
-      )}
+          );
+        }
+
+        const visibleHospitals = showAllHospitals
+          ? filteredHospitals
+          : filteredHospitals.slice(0, INITIAL_HOSPITALS_LIMIT);
+        const totalDisplayCount =
+          activeFilter === 'All' ? Math.max(pagination.total || 0, filteredHospitals.length) : filteredHospitals.length;
+
+        return (
+          <>
+            <div className="medilink-discovery-grid">
+              {visibleHospitals.map((hospital) => (
+                <HospitalDiscoveryCard
+                  key={hospital.id}
+                  hospital={hospital}
+                  mode={resolvedMode}
+                  busy={selectingHospitalId === hospital.id}
+                  onViewDoctors={onSelectHospital}
+                />
+              ))}
+            </div>
+
+            {(filteredHospitals.length > INITIAL_HOSPITALS_LIMIT || pagination.hasMore) && (
+              <div style={{ display: 'flex', justifyContent: 'center', gap: '10px', marginTop: '1.5rem', flexWrap: 'wrap' }}>
+                {filteredHospitals.length > INITIAL_HOSPITALS_LIMIT && (
+                  <button
+                    type="button"
+                    onClick={() => setShowAllHospitals((prev) => !prev)}
+                    style={{
+                      padding: '10px 24px',
+                      borderRadius: '10px',
+                      border: '1px solid #0d9488',
+                      background: '#ffffff',
+                      color: '#0f766e',
+                      fontWeight: 700,
+                      fontSize: '0.9rem',
+                      cursor: 'pointer',
+                    }}
+                  >
+                    {showAllHospitals ? 'Show Fewer Hospitals' : `View All ${totalDisplayCount} Hospitals`}
+                  </button>
+                )}
+
+                {showAllHospitals && pagination.hasMore && (
+                  <button
+                    type="button"
+                    disabled={loadingMore}
+                    onClick={() => fetchPage({ pageToLoad: (pagination.page || 1) + 1, append: true })}
+                    style={{
+                      padding: '10px 24px',
+                      borderRadius: '10px',
+                      border: 'none',
+                      background: '#0d9488',
+                      color: '#ffffff',
+                      fontWeight: 700,
+                      fontSize: '0.9rem',
+                      cursor: loadingMore ? 'not-allowed' : 'pointer',
+                    }}
+                  >
+                    {loadingMore ? 'Loading more...' : 'Load More Hospitals'}
+                  </button>
+                )}
+              </div>
+            )}
+          </>
+        );
+      })()}
     </div>
   );
 }
