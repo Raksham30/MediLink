@@ -7,6 +7,7 @@ import {
 } from '../utils/profileApi';
 
 export default function ContactVerificationPanel({ user, auth, onUserUpdated, onToast }) {
+  const simulated = user?.phoneVerificationMode === 'simulated';
   const [phoneInput, setPhoneInput] = useState(user?.phoneNumber || '');
   const [otpCode, setOtpCode] = useState('');
   const [phoneCooldown, setPhoneCooldown] = useState(0);
@@ -43,7 +44,7 @@ export default function ContactVerificationPanel({ user, auth, onUserUpdated, on
       const data = await requestPhoneVerification(phoneInput, auth);
       setPhoneCooldown(data.resendCooldownSeconds || 60);
       setDevOtpHint(data.devOtp || '');
-      onToast?.('OTP sent to your phone number.');
+      onToast?.(simulated ? 'Simulation only. No SMS sent.' : 'OTP sent to your phone number.');
     } catch (err) {
       setPhoneError(err.message || 'Could not send OTP.');
       if (err.data?.retryAfterSeconds) {
@@ -63,7 +64,7 @@ export default function ContactVerificationPanel({ user, auth, onUserUpdated, on
       setOtpCode('');
       setDevOtpHint('');
       onUserUpdated?.(updatedUser);
-      onToast?.('Phone number verified!');
+      onToast?.(updatedUser.phoneVerificationMode === 'simulated' ? 'Simulation complete. Phone ownership remains unconfirmed.' : 'Phone number verified!');
     } catch (err) {
       setPhoneError(err.message || 'OTP verification failed.');
     } finally {
@@ -135,84 +136,93 @@ export default function ContactVerificationPanel({ user, auth, onUserUpdated, on
           </span>
         </div>
 
-        <div style={{ display: 'flex', gap: '8px', marginBottom: '10px' }}>
-          <input
-            type="tel"
-            value={phoneInput}
-            onChange={(e) => setPhoneInput(e.target.value)}
-            placeholder="+919876543210"
-            style={{
-              flex: 1,
-              padding: '9px 12px',
-              borderRadius: '10px',
-              border: '1px solid #cbd5e1',
-              fontSize: '0.9rem',
-            }}
-          />
-          <button
-            type="button"
-            disabled={phoneBusy || phoneCooldown > 0 || !phoneInput.trim()}
-            onClick={handleSendOtp}
-            style={{
-              padding: '9px 14px',
-              borderRadius: '10px',
-              border: 'none',
-              background: '#0d9488',
-              color: '#fff',
-              fontWeight: 600,
-              fontSize: '0.84rem',
-              cursor: phoneBusy || phoneCooldown > 0 ? 'not-allowed' : 'pointer',
-              opacity: phoneBusy || phoneCooldown > 0 ? 0.6 : 1,
-            }}
-          >
-            {phoneCooldown > 0 ? `Resend (${phoneCooldown}s)` : 'Send OTP'}
-          </button>
-        </div>
+        {user?.phoneVerificationMode === 'disabled' ? (
+          <p role="status">Demo mode ? phone verification is disabled. No SMS will be sent.</p>
+        ) : (
+          <>
+            {simulated && (
+              <p role="status">Demo simulation only. Use fictional details. No SMS is sent and phone ownership stays unconfirmed.</p>
+            )}
+            <div style={{ display: 'flex', gap: '8px', marginBottom: '10px' }}>
+              <input
+                type="tel"
+                value={phoneInput}
+                onChange={(e) => setPhoneInput(e.target.value)}
+                placeholder="+919876543210"
+                style={{
+                  flex: 1,
+                  padding: '9px 12px',
+                  borderRadius: '10px',
+                  border: '1px solid #cbd5e1',
+                  fontSize: '0.9rem',
+                }}
+              />
+              <button
+                type="button"
+                disabled={phoneBusy || phoneCooldown > 0 || !phoneInput.trim()}
+                onClick={handleSendOtp}
+                style={{
+                  padding: '9px 14px',
+                  borderRadius: '10px',
+                  border: 'none',
+                  background: '#0d9488',
+                  color: '#fff',
+                  fontWeight: 600,
+                  fontSize: '0.84rem',
+                  cursor: phoneBusy || phoneCooldown > 0 ? 'not-allowed' : 'pointer',
+                  opacity: phoneBusy || phoneCooldown > 0 ? 0.6 : 1,
+                }}
+              >
+                {phoneCooldown > 0 ? `Resend (${phoneCooldown}s)` : simulated ? 'Simulate OTP' : 'Send OTP'}
+              </button>
+            </div>
 
-        {devOtpHint && (
-          <p style={{ margin: '0 0 8px', fontSize: '0.78rem', color: '#0f766e', background: '#f0fdfa', padding: '6px 10px', borderRadius: '8px' }}>
-            Dev OTP code: <strong>{devOtpHint}</strong>
-          </p>
-        )}
+            {devOtpHint && (
+              <p style={{ margin: '0 0 8px', fontSize: '0.78rem', color: '#0f766e', background: '#f0fdfa', padding: '6px 10px', borderRadius: '8px' }}>
+                Dev OTP code: <strong>{devOtpHint}</strong>
+              </p>
+            )}
 
-        {!user?.isPhoneVerified && (
-          <form onSubmit={handleVerifyOtp} style={{ display: 'flex', gap: '8px' }}>
-            <input
-              type="text"
-              inputMode="numeric"
-              maxLength={6}
-              value={otpCode}
-              onChange={(e) => setOtpCode(e.target.value.replace(/\D/g, ''))}
-              placeholder="Enter 6-digit OTP"
-              style={{
-                flex: 1,
-                padding: '9px 12px',
-                borderRadius: '10px',
-                border: '1px solid #cbd5e1',
-                fontSize: '0.9rem',
-              }}
-            />
-            <button
-              type="submit"
-              disabled={phoneBusy || otpCode.length !== 6}
-              style={{
-                padding: '9px 14px',
-                borderRadius: '10px',
-                border: 'none',
-                background: '#0f172a',
-                color: '#fff',
-                fontWeight: 600,
-                fontSize: '0.84rem',
-                cursor: 'pointer',
-              }}
-            >
-              Verify OTP
-            </button>
-          </form>
-        )}
+            {!user?.isPhoneVerified && (
+              <form onSubmit={handleVerifyOtp} style={{ display: 'flex', gap: '8px' }}>
+                <input
+                  type="text"
+                  inputMode="numeric"
+                  maxLength={6}
+                  value={otpCode}
+                  onChange={(e) => setOtpCode(e.target.value.replace(/\D/g, ''))}
+                  placeholder="Enter 6-digit OTP"
+                  style={{
+                    flex: 1,
+                    padding: '9px 12px',
+                    borderRadius: '10px',
+                    border: '1px solid #cbd5e1',
+                    fontSize: '0.9rem',
+                  }}
+                />
+                <button
+                  type="submit"
+                  disabled={phoneBusy || otpCode.length !== 6}
+                  style={{
+                    padding: '9px 14px',
+                    borderRadius: '10px',
+                    border: 'none',
+                    background: '#0f172a',
+                    color: '#fff',
+                    fontWeight: 600,
+                    fontSize: '0.84rem',
+                    cursor: 'pointer',
+                  }}
+                >
+                  {simulated ? 'Check demo code' : 'Verify OTP'}
+                </button>
+              </form>
+            )}
 
-        {phoneError && (
-          <p style={{ margin: '8px 0 0', fontSize: '0.8rem', color: '#dc2626' }}>{phoneError}</p>
+            {phoneError && (
+              <p style={{ margin: '8px 0 0', fontSize: '0.8rem', color: '#dc2626' }}>{phoneError}</p>
+            )}
+          </>
         )}
       </div>
 

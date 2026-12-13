@@ -121,3 +121,11 @@ test('Phase 5 Frontend — PublicDoctorProfile route renders cleanly in SSR', as
   );
   assert.match(html, /MediLink/);
 });
+
+test('Demo mode hides phone actions and retains email verification', async () => {
+  const { default: Panel } = await loadModule('components/ContactVerificationPanel.jsx');
+  const html = renderToStaticMarkup(React.createElement(Panel, { user: { phoneVerificationMode: 'disabled' } }));
+  assert.match(html, /Demo mode/);
+  assert.doesNotMatch(html, /Send OTP|Verify OTP|type="tel"/);
+  assert.match(html, /Email Verification/);
+});

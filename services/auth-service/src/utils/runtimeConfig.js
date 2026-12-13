@@ -1,8 +1,15 @@
-const validateRuntimeConfig = () => {
-  const nodeEnv = (process.env.NODE_ENV || 'development').toLowerCase();
-  const phoneProvider = (process.env.PHONE_VERIFICATION_PROVIDER || 'mock').toLowerCase();
+const phoneProvider = () => (process.env.PHONE_VERIFICATION_PROVIDER || '').trim().toLowerCase() || 'mock';
+const isProduction = () => process.env.NODE_ENV?.trim().toLowerCase() === 'production';
 
-  if (nodeEnv === 'production' && phoneProvider === 'mock') {
+const getPhoneVerificationMode = () => {
+  // No SMS integration is needed for the public demo. Reject even outstanding codes.
+  if (process.env.DEMO_MODE === 'true') return 'disabled';
+  if (phoneProvider() === 'mock') return isProduction() ? 'disabled' : 'simulated';
+  return 'enabled';
+};
+
+const validateRuntimeConfig = () => {
+  if (isProduction() && phoneProvider() === 'mock' && process.env.DEMO_MODE !== 'true') {
     throw new Error(
       'FATAL: PHONE_VERIFICATION_PROVIDER=mock is strictly forbidden when NODE_ENV=production. Configure a real SMS/OTP provider.'
     );
@@ -15,7 +22,7 @@ const getOtpConfig = () => {
   const resendCooldownSeconds = Number(process.env.OTP_RESEND_COOLDOWN_SECONDS || 60);
 
   return {
-    provider: (process.env.PHONE_VERIFICATION_PROVIDER || 'mock').toLowerCase(),
+    provider: phoneProvider(),
     expiryMinutes: Number.isFinite(expiryMinutes) && expiryMinutes > 0 ? expiryMinutes : 5,
     maxAttempts: Number.isFinite(maxAttempts) && maxAttempts > 0 ? maxAttempts : 5,
     resendCooldownSeconds:
@@ -72,6 +79,7 @@ const getSmtpConfig = () => {
 };
 
 module.exports = {
+  getPhoneVerificationMode,
   validateRuntimeConfig,
   getOtpConfig,
   getEmailVerificationConfig,

@@ -11,7 +11,7 @@ const {
   getAvatarStream,
   deleteAvatarFile,
 } = require('../storage/avatarGridfsStorage');
-const { getOtpConfig, getEmailVerificationConfig } = require('../utils/runtimeConfig');
+const { getOtpConfig, getEmailVerificationConfig, getPhoneVerificationMode } = require('../utils/runtimeConfig');
 const { calculatePatientCompleteness } = require('../utils/profileCompleteness');
 
 const hashChallengeCode = (userId, channel, target, code) => {
@@ -35,6 +35,7 @@ const sanitizeUserProfile = (user) => {
     isVerified: isEmailVerified,
     emailVerifiedAt: user.emailVerifiedAt || null,
     phoneNumber: user.phoneNumber || null,
+    phoneVerificationMode: getPhoneVerificationMode(),
     isPhoneVerified: Boolean(user.isPhoneVerified),
     phoneVerifiedAt: user.phoneVerifiedAt || null,
     dateOfBirth: user.dateOfBirth || null,
@@ -436,6 +437,8 @@ const getPublicDoctorAvatar = async (req, res, next) => {
 
 const requestPhoneVerification = async (req, res, next) => {
   try {
+    const mode = getPhoneVerificationMode();
+    if (mode === 'disabled') return next(new AppError('Phone verification is disabled in demo mode.', 403));
     const user = await User.findById(req.user.userId);
     if (!user) {
       return next(new AppError('User not found.', 404));
@@ -490,20 +493,18 @@ const requestPhoneVerification = async (req, res, next) => {
       userId: user._id,
       channel: 'phone',
       target: targetPhone,
-      codeHash: hashChallengeCode(user._id, 'phone', targetPhone, otpCode),
+      // Separate mock and live hashes, including legacy codes with unknown provenance.
+      codeHash: hashChallengeCode(user._id, `phone:${mode}`, targetPhone, otpCode),
       expiresAt,
       maxAttempts: cfg.maxAttempts,
       resendAvailableAt,
     });
 
-    const isMockDev = cfg.provider === 'mock' && process.env.NODE_ENV !== 'production';
-    if (isMockDev) {
-      console.log(`[DEV OTP] Phone verification code for ${maskPhone(targetPhone)}: ${otpCode}`);
-    }
+    const isMockDev = mode === 'simulated';
 
     return res.status(200).json({
       success: true,
-      message: `OTP sent to ${maskPhone(targetPhone)}.`,
+      message: isMockDev ? 'Simulated code only. No SMS sent.' : `OTP sent to ${maskPhone(targetPhone)}.`,
       data: {
         phoneNumber: targetPhone,
         maskedPhone: maskPhone(targetPhone),
@@ -519,6 +520,8 @@ const requestPhoneVerification = async (req, res, next) => {
 
 const verifyPhoneOtp = async (req, res, next) => {
   try {
+    const mode = getPhoneVerificationMode();
+    if (mode === 'disabled') return next(new AppError('Phone verification is disabled in demo mode.', 403));
     const rawCode = req.body?.code ?? req.body?.otp;
     const code = typeof rawCode === 'string' || typeof rawCode === 'number' ? String(rawCode).trim() : '';
 
@@ -557,7 +560,7 @@ const verifyPhoneOtp = async (req, res, next) => {
       return next(new AppError('Maximum OTP attempts exceeded. Please request a new code.', 429));
     }
 
-    const providedHash = hashChallengeCode(user._id, 'phone', user.phoneNumber, code);
+    const providedHash = hashChallengeCode(user._id, `phone:${mode}`, user.phoneNumber, code);
     const bufA = Buffer.from(providedHash, 'hex');
     const bufB = Buffer.from(challenge.codeHash, 'hex');
 
@@ -577,6 +580,14 @@ const verifyPhoneOtp = async (req, res, next) => {
 
     challenge.consumedAt = new Date();
     await challenge.save();
+
+    if (mode === 'simulated') {
+      return res.status(200).json({
+        success: true,
+        message: 'Simulation complete. Phone ownership was not verified.',
+        data: { simulated: true, user: sanitizeUserProfile(user) },
+      });
+    }
 
     user.isPhoneVerified = true;
     user.phoneVerifiedAt = new Date();

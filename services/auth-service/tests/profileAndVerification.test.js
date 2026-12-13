@@ -6,6 +6,7 @@ const jwt = require('jsonwebtoken');
 
 process.env.JWT_SECRET = process.env.JWT_SECRET || 'test_jwt_secret_phase5';
 process.env.NODE_ENV = 'test';
+delete process.env.DEMO_MODE;
 process.env.PHONE_VERIFICATION_PROVIDER = 'mock';
 
 const User = require('../src/models/User');
@@ -20,6 +21,22 @@ const {
   verifyPhoneOtp,
   getPublicDoctorAvatar,
 } = require('../src/controllers/userProfileController');
+
+test('Production demo permits startup but rejects both phone operations before user lookup', async () => {
+  process.env.NODE_ENV = 'production';
+  process.env.DEMO_MODE = 'true';
+  try {
+    assert.doesNotThrow(validateRuntimeConfig);
+    for (const handler of [requestPhoneVerification, verifyPhoneOtp]) {
+      let error;
+      await handler({ body: { code: '123456' } }, makeRes(), err => { error = err; });
+      assert.equal(error.statusCode, 403);
+    }
+  } finally {
+    delete process.env.DEMO_MODE;
+    process.env.NODE_ENV = 'test';
+  }
+});
 
 const makeRes = () => {
   const res = {
@@ -45,6 +62,9 @@ test('Phase 5 Auth — Runtime config blocks mock OTP provider in production', (
     process.env.PHONE_VERIFICATION_PROVIDER = 'mock';
     assert.throws(() => validateRuntimeConfig(), /PHONE_VERIFICATION_PROVIDER=mock is strictly forbidden/i);
 
+    process.env.DEMO_MODE = '1';
+    assert.throws(() => validateRuntimeConfig(), /strictly forbidden/);
+    delete process.env.DEMO_MODE;
     process.env.PHONE_VERIFICATION_PROVIDER = 'twilio';
     assert.doesNotThrow(() => validateRuntimeConfig());
   } finally {
@@ -225,7 +245,9 @@ test('Phase 5 Auth — Phone OTP lifecycle (request, cooldown, single-use replay
       }
     );
     assert.equal(verifyRes.statusCode, 200);
-    assert.equal(fakeUser.isPhoneVerified, true);
+    assert.equal(verifyRes.body.data.simulated, true);
+    assert.equal(fakeUser.isPhoneVerified, false);
+    assert.equal(fakeUser.phoneVerifiedAt, null);
 
     // 4. Replay with same OTP is rejected
     let replayErr = null;
