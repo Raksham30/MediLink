@@ -14,6 +14,7 @@ const validateRuntimeConfig = () => {
       'FATAL: PHONE_VERIFICATION_PROVIDER=mock is strictly forbidden when NODE_ENV=production. Configure a real SMS/OTP provider.'
     );
   }
+  getDeliveryConfig();
 };
 
 const getOtpConfig = () => {
@@ -35,7 +36,6 @@ const getEmailVerificationConfig = () => {
   const resendCooldownSeconds = Number(process.env.OTP_RESEND_COOLDOWN_SECONDS || 60);
 
   return {
-    provider: (process.env.EMAIL_VERIFICATION_PROVIDER || 'mock').toLowerCase(),
     expiryMinutes: Number.isFinite(expiryMinutes) && expiryMinutes > 0 ? expiryMinutes : 30,
     resendCooldownSeconds:
       Number.isFinite(resendCooldownSeconds) && resendCooldownSeconds >= 0 ? resendCooldownSeconds : 60,
@@ -78,7 +78,37 @@ const getSmtpConfig = () => {
   };
 };
 
+const isSmtpConfigured = (cfg = getSmtpConfig()) =>
+  Boolean((cfg.host || cfg.service) && cfg.user && cfg.pass);
+
+const getDeliveryConfig = () => {
+  const provider = process.env.EMAIL_PROVIDER?.trim().toLowerCase() || 'smtp';
+  if (provider === 'smtp') {
+    const smtp = getSmtpConfig();
+    if (!isSmtpConfigured(smtp)) {
+      throw new Error('Set SMTP_HOST or SMTP_SERVICE, SMTP_USER and SMTP_PASS');
+    }
+    return { provider, smtp };
+  }
+  if (provider !== 'brevo') throw new Error('EMAIL_PROVIDER must be smtp or brevo');
+
+  const apiKey = process.env.BREVO_API_KEY?.trim();
+  const email = process.env.BREVO_SENDER_EMAIL?.trim();
+  const name = process.env.BREVO_SENDER_NAME?.trim() || 'MediLink';
+  const timeout = Number(process.env.BREVO_TIMEOUT_MS || 15000);
+  if (!apiKey) throw new Error('Missing BREVO_API_KEY');
+  if (!email || !/^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(email)) {
+    throw new Error('Invalid or missing BREVO_SENDER_EMAIL');
+  }
+  if (!Number.isInteger(timeout) || timeout < 1 || timeout > 2147483647) {
+    throw new Error('Invalid BREVO_TIMEOUT_MS');
+  }
+  return { provider, apiKey, sender: { email, name }, timeout };
+};
+
 module.exports = {
+  getDeliveryConfig,
+  isSmtpConfigured,
   getPhoneVerificationMode,
   validateRuntimeConfig,
   getOtpConfig,

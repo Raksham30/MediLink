@@ -1,6 +1,6 @@
 const dns = require('dns').promises;
 const nodemailer = require('nodemailer');
-const { getSmtpConfig } = require('../utils/runtimeConfig');
+const { getSmtpConfig, getDeliveryConfig, isSmtpConfigured } = require('../utils/runtimeConfig');
 const { AppError } = require('../middleware/errorHandler');
 
 const hasValidEmailMx = async (email) => {
@@ -30,9 +30,6 @@ const escapeHtml = (value) =>
     .replace(/>/g, '&gt;')
     .replace(/"/g, '&quot;')
     .replace(/'/g, '&#39;');
-
-const isSmtpConfigured = (cfg = getSmtpConfig()) =>
-  Boolean((cfg.host || cfg.service) && cfg.user && cfg.pass);
 
 let cachedTransporter = null;
 let cachedKey = '';
@@ -67,7 +64,58 @@ const getTransporter = (cfg = getSmtpConfig()) => {
   return cachedTransporter;
 };
 
-const buildLoginOtpEmailHtml = ({ otp, name, expiryMinutes = 5 }) => {
+const deliver = async ({ to, subject, text, html }, transporterOverride) => {
+  let cfg;
+  try {
+    cfg = getDeliveryConfig();
+  } catch (error) {
+    console.error('[emailService] Configuration error', error.message);
+    throw new AppError('Email delivery is unavailable. Please try again later.', 503);
+  }
+
+  let status;
+  let signal;
+  try {
+    if (cfg.provider === 'smtp') {
+      const transporter = transporterOverride || getTransporter(cfg.smtp);
+      const info = await transporter.sendMail({ from: cfg.smtp.from, to, subject, text, html });
+      return { messageId: info?.messageId || null };
+    }
+
+    signal = AbortSignal.timeout(cfg.timeout);
+    const response = await fetch('https://api.brevo.com/v3/smtp/email', {
+      method: 'POST',
+      redirect: 'error',
+      signal,
+      headers: { 'api-key': cfg.apiKey, 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        sender: cfg.sender, to: [{ email: to }], subject, htmlContent: html, textContent: text,
+      }),
+    });
+    status = response.status;
+    if (!response.ok) {
+      await response.body?.cancel();
+      throw new Error('Submission rejected');
+    }
+    const { messageId } = await response.json();
+    if (!messageId) throw new Error('Missing message ID');
+    return { messageId };
+  } catch (error) {
+    // Provider messages can include addresses, credentials or message content.
+    const timeout = signal?.aborted || ['AbortError', 'TimeoutError'].includes(error.name);
+    console.error('[emailService] Delivery failed', {
+      provider: cfg.provider, status, timeout,
+    });
+    if (status === 429) {
+      throw new AppError('Email delivery is busy. Please try again in a few minutes.', 503);
+    }
+    throw new AppError(timeout
+      ? 'Email delivery timed out. Please try again later.'
+      : 'Unable to send email right now. Please try again later.', 503);
+  }
+};
+
+const buildLoginOtpEmailHtml = ({ otp, name, expiryMinutes = 5, introLine, securityLine }) => {
   const safeName = escapeHtml(name);
   const safeOtp = escapeHtml(otp);
   const year = new Date().getFullYear();
@@ -112,7 +160,7 @@ const buildLoginOtpEmailHtml = ({ otp, name, expiryMinutes = 5 }) => {
               ${
                 safeName
                   ? `<p style="margin:0 0 12px;font-size:15px;line-height:1.6;color:#475569;">
-                      Hi ${safeName}, we received a sign-in request for your MediLink account.
+                      Hi ${safeName}, ${escapeHtml(introLine || 'we received a sign-in request for your MediLink account.')}
                     </p>`
                   : ''
               }
@@ -143,7 +191,7 @@ const buildLoginOtpEmailHtml = ({ otp, name, expiryMinutes = 5 }) => {
               </table>
 
               <p style="margin:16px 0 0;font-size:13px;line-height:1.5;color:#64748b;">
-                If you did not try to sign in to MediLink, you can safely ignore this email and consider updating your password.
+                ${escapeHtml(securityLine || 'If you did not try to sign in to MediLink, you can safely ignore this email and consider updating your password.')}
               </p>
             </td>
           </tr>
@@ -241,10 +289,6 @@ const buildWelcomeEmailHtml = ({ name }) => {
 };
 
 const sendWelcomeEmail = async ({ to, name, transporterOverride = null }) => {
-  const cfg = getSmtpConfig();
-  const transporter = transporterOverride || getTransporter(cfg);
-  const fromAddress = cfg.from || cfg.user || 'no-reply@medilink.local';
-
   const greetingName = name ? `, ${name}` : '';
   const html = buildWelcomeEmailHtml({ name });
   const text = [
@@ -257,23 +301,7 @@ const sendWelcomeEmail = async ({ to, name, transporterOverride = null }) => {
     '— MediLink Team',
   ].join('\n');
 
-  try {
-    const info = await transporter.sendMail({
-      from: fromAddress,
-      to,
-      subject: 'Welcome to MediLink!',
-      text,
-      html,
-    });
-    return { messageId: info?.messageId || null };
-  } catch (err) {
-    if (err instanceof AppError) throw err;
-    console.error('[emailService] Failed to send welcome email:', err.message);
-    throw new AppError(
-      'Unable to send welcome email at the moment. Please verify email configuration or try again.',
-      503
-    );
-  }
+  return deliver({ to, subject: 'Welcome to MediLink!', text, html }, transporterOverride);
 };
 
 const sendLoginOtpEmail = async ({
@@ -282,14 +310,11 @@ const sendLoginOtpEmail = async ({
   otp,
   expiryMinutes = 5,
   subject = 'Your MediLink Login Verification Code',
+  securityLine,
   introLine = 'we received a sign-in request for your MediLink account.',
   transporterOverride = null,
 }) => {
-  const cfg = getSmtpConfig();
-  const transporter = transporterOverride || getTransporter(cfg);
-  const fromAddress = cfg.from || cfg.user || 'no-reply@medilink.local';
-
-  const html = buildLoginOtpEmailHtml({ otp, name, expiryMinutes });
+  const html = buildLoginOtpEmailHtml({ otp, name, expiryMinutes, introLine, securityLine });
   const text = [
     'Hello!',
     '',
@@ -302,23 +327,7 @@ const sendLoginOtpEmail = async ({
     '— MediLink Security Team',
   ].join('\n');
 
-  try {
-    const info = await transporter.sendMail({
-      from: fromAddress,
-      to,
-      subject,
-      text,
-      html,
-    });
-    return { messageId: info?.messageId || null };
-  } catch (err) {
-    if (err instanceof AppError) throw err;
-    console.error('[emailService] Failed to send OTP email:', err.message);
-    throw new AppError(
-      'Unable to send verification email at the moment. Please verify email configuration or try again.',
-      503
-    );
-  }
+  return deliver({ to, subject, text, html }, transporterOverride);
 };
 
 const sendRegistrationOtpEmail = async ({ to, name, otp, expiryMinutes = 5, transporterOverride = null }) =>
@@ -327,6 +336,7 @@ const sendRegistrationOtpEmail = async ({ to, name, otp, expiryMinutes = 5, tran
     name,
     otp,
     expiryMinutes,
+    securityLine: 'If you did not request this code, you can ignore this email.',
     subject: 'Verify Your MediLink Registration',
     introLine: 'please use this code to verify your email and complete your MediLink registration.',
     transporterOverride,

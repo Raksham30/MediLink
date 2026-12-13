@@ -10,7 +10,7 @@
     "seed:test-users": "node src/scripts/seedTestUsers.js",
     "seed:fixed-users": "node src/scripts/seedFixedUsers.js",
     "seed:demo-accounts": "node src/scripts/seedDemoAccounts.js",
-    "test": "node --test tests/publicReviewer.test.js"
+    "test": "node --test"
   },
   "dependencies": {
     "bcrypt": "^6.0.0",

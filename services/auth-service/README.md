@@ -378,7 +378,38 @@ axios.defaults.withCredentials = true;
 ## Future Work
 
 - **Google OAuth login** — The `User` schema already includes `googleId` and `authProvider` fields for this. Implementation is planned but not yet built.
-- **Email verification** — The `isVerified` field is in place; verification flow (send email, verify token) is not yet implemented.
+- Registration requires email OTP verification before account creation.
 - **Admin-creates-admin route** — A protected endpoint for existing admins to create new admin accounts.
 - **Password reset flow** — Forgot password / reset password via email.
 - **Logout from all devices** — Revoke all refresh tokens for a user.
+
+## Transactional email
+
+Use Node.js 18+ for native fetch. Startup validates the selected provider.
+SMTP is the default and requires SMTP_HOST or SMTP_SERVICE plus SMTP_USER
+and SMTP_PASS. Gmail can use smtp.gmail.com on port 587 with SMTP_SECURE=false
+and an app password. SMTP_FROM overrides the sender.
+
+For Railway set these variables on the Auth Service only.
+
+    NODE_ENV=production
+    EMAIL_PROVIDER=brevo
+    BREVO_API_KEY=<set privately in Railway>
+    BREVO_SENDER_EMAIL=rakshamshar@gmail.com
+    BREVO_SENDER_NAME=MediLink
+    BREVO_TIMEOUT_MS=15000
+
+Use the verified sender and a transactional key. Keep existing database, JWT,
+phone verification and security settings. Never put the key in Vite variables.
+The name and timeout above are defaults. Brevo uses HTTPS POST to
+https://api.brevo.com/v3/smtp/email with no SMTP fallback.
+EMAIL_PROVIDER also replaces the former profile EMAIL_VERIFICATION_PROVIDER
+mock. Profile codes now arrive by email even in development.
+
+Run npm test for local mocked checks. After redeployment, use a controlled inbox
+to register a patient, wait for the cooldown, resend and verify the latest code.
+Confirm the welcome message. Repeat login, resend and verification. Check the
+Brevo transactional logs for delivery or rejection. API acceptance alone does
+not confirm inbox delivery. For 401/403 check key permissions and sender approval,
+for 400 check the verified sender and request, and for 429 wait before retrying.
+If a resend fails, restart registration or login to obtain a new session.

@@ -1,3 +1,4 @@
+const emailService = require('../services/emailService');
 const crypto = require('crypto');
 const mongoose = require('mongoose');
 const User = require('../models/User');
@@ -625,6 +626,7 @@ const requestEmailVerification = async (req, res, next) => {
       userId: user._id,
       channel: 'email',
       target: user.email,
+      invalidatedAt: null,
       consumedAt: null,
     }).sort({ createdAt: -1 });
 
@@ -642,7 +644,7 @@ const requestEmailVerification = async (req, res, next) => {
     const expiresAt = new Date(now.getTime() + cfg.expiryMinutes * 60 * 1000);
     const resendAvailableAt = new Date(now.getTime() + cfg.resendCooldownSeconds * 1000);
 
-    await VerificationChallenge.create({
+    const challenge = await VerificationChallenge.create({
       userId: user._id,
       channel: 'email',
       target: user.email,
@@ -652,9 +654,20 @@ const requestEmailVerification = async (req, res, next) => {
       resendAvailableAt,
     });
 
-    const isMockDev = cfg.provider === 'mock' && process.env.NODE_ENV !== 'production';
-    if (isMockDev) {
-      console.log(`[DEV EMAIL VERIFICATION] Code for ${user.email}: ${code}`);
+    try {
+      await emailService.sendLoginOtpEmail({
+        to: user.email,
+        name: user.name,
+        otp: code,
+        expiryMinutes: cfg.expiryMinutes,
+        subject: 'Verify Your MediLink Email Address',
+        introLine: 'please use this code to verify your MediLink email address.',
+        securityLine: 'If you did not request this code, you can ignore this email.',
+      });
+    } catch (error) {
+      challenge.invalidatedAt = new Date();
+      await challenge.save();
+      throw error;
     }
 
     return res.status(200).json({
@@ -664,7 +677,6 @@ const requestEmailVerification = async (req, res, next) => {
         email: user.email,
         expiresAt,
         resendCooldownSeconds: cfg.resendCooldownSeconds,
-        ...(isMockDev ? { devVerificationCode: code } : {}),
       },
     });
   } catch (error) {
@@ -692,7 +704,7 @@ const verifyEmailCode = async (req, res, next) => {
       target: user.email,
     }).sort({ createdAt: -1 });
 
-    if (!challenge) {
+    if (!challenge || challenge.invalidatedAt) {
       return next(new AppError('No email verification request found. Please request a new code.', 400));
     }
 
