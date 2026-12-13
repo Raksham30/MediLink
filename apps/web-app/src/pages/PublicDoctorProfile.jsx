@@ -233,15 +233,31 @@ export default function PublicDoctorProfile() {
                         <span>{profile.hospitalName}</span>
                       </span>
                     )}
-                    {profile.hospitalAddress && (
-                      <span
-                        className="review-muted"
-                        style={{ display: 'inline-flex', alignItems: 'center', gap: '0.3rem' }}
-                      >
-                        <MapPin size={14} aria-hidden="true" />
-                        <span>{profile.hospitalAddress}</span>
-                      </span>
-                    )}
+                    {profile.hospitalAddress && (() => {
+                      const formattedAddress =
+                        typeof profile.hospitalAddress === 'string'
+                          ? profile.hospitalAddress
+                          : [
+                              profile.hospitalAddress.street,
+                              profile.hospitalAddress.locality,
+                              profile.hospitalAddress.city,
+                              profile.hospitalAddress.state,
+                              profile.hospitalAddress.pincode,
+                              profile.hospitalAddress.country,
+                            ]
+                              .filter((part) => typeof part === 'string' && part.trim())
+                              .join(', ');
+                      if (!formattedAddress) return null;
+                      return (
+                        <span
+                          className="review-muted"
+                          style={{ display: 'inline-flex', alignItems: 'center', gap: '0.3rem' }}
+                        >
+                          <MapPin size={14} aria-hidden="true" />
+                          <span>{formattedAddress}</span>
+                        </span>
+                      );
+                    })()}
                     {typeof profile.consultationFee === 'number' && (
                       <span
                         className="review-muted"

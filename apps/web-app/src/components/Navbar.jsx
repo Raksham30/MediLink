@@ -110,7 +110,18 @@ export default function Navbar() {
 
           <div className="user-profile-tag">
             <UserIcon size={16} className="text-slate-500" />
-            <span className="user-profile-name">{user.name}</span>
+            {user.role === 'patient' || user.role === 'doctor' ? (
+              <Link
+                to={user.role === 'patient' ? '/patient/profile' : '/doctor/profile'}
+                className="user-profile-name"
+                style={{ textDecoration: 'none', color: 'inherit', cursor: 'pointer' }}
+                title="View Profile"
+              >
+                {user.name}
+              </Link>
+            ) : (
+              <span className="user-profile-name">{user.name}</span>
+            )}
             <span className={`badge ${user.role}`}>{roleCapitalized}</span>
           </div>
 

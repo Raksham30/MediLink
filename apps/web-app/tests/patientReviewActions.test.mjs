@@ -61,9 +61,7 @@ test('completed + unreviewed appointment renders "Write a Review" button', () =>
   );
 
   assert.match(html, /Write a Review/);
-  assert.doesNotMatch(html, /View Review/);
-  assert.doesNotMatch(html, /Edit Review/);
-  assert.doesNotMatch(html, /Delete Review/);
+  assert.doesNotMatch(html, /Manage Review/);
 });
 
 test('already reviewed appointment renders rating + View, Edit, Delete, and Edited badge when edited', () => {
@@ -88,9 +86,7 @@ test('already reviewed appointment renders rating + View, Edit, Delete, and Edit
   );
 
   assert.match(uneditedHtml, /aria-label="5\.0 out of 5 stars"/);
-  assert.match(uneditedHtml, /View Review/);
-  assert.match(uneditedHtml, /Edit Review/);
-  assert.match(uneditedHtml, /Delete Review/);
+  assert.match(uneditedHtml, /Manage Review/);
   assert.doesNotMatch(uneditedHtml, />Edited</);
 
   const editedHtml = renderToStaticMarkup(

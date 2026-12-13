@@ -158,7 +158,12 @@ export default function DoctorReviewsDashboard({
           display: 'flex',
           flexWrap: 'wrap',
           alignItems: 'center',
-          gap: '1.5rem',
+          gap: '1.75rem',
+          background: '#f8fafc',
+          border: '1px solid #e2e8f0',
+          borderRadius: '12px',
+          padding: '1.15rem 1.25rem',
+          marginBottom: '1rem',
         }}
       >
         <DoctorRatingSummary summary={summary} loading={loading} />
@@ -168,61 +173,6 @@ export default function DoctorReviewsDashboard({
           onSelectRating={(next) => setRatingFilter(next)}
         />
       </div>
-
-      {!loading && !error && recentFeedback.length > 0 && (
-        <div style={{ margin: '1rem 0 1.25rem' }}>
-          <h3
-            style={{
-              fontSize: '0.95rem',
-              fontWeight: 700,
-              color: '#123f37',
-              marginBottom: '0.5rem',
-            }}
-          >
-            Recent Feedback
-          </h3>
-          <div
-            style={{
-              display: 'grid',
-              gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))',
-              gap: '0.75rem',
-            }}
-          >
-            {recentFeedback.map((item) => (
-              <div
-                key={`recent-${item.id}`}
-                style={{
-                  background: '#f4fbf8',
-                  border: '1px solid #dbe7e4',
-                  borderRadius: '12px',
-                  padding: '0.85rem',
-                }}
-              >
-                <div
-                  style={{
-                    display: 'flex',
-                    justifyContent: 'space-between',
-                    alignItems: 'center',
-                    marginBottom: '0.35rem',
-                    fontSize: '0.8rem',
-                    fontWeight: 600,
-                    color: '#155849',
-                  }}
-                >
-                  <span>{item.reviewerDisplayName || 'Patient'}</span>
-                  <span>{item.rating} / 5</span>
-                </div>
-                <p
-                  className="review-feedback"
-                  style={{ margin: 0, fontSize: '0.85rem', color: '#183c35' }}
-                >
-                  {item.feedback}
-                </p>
-              </div>
-            ))}
-          </div>
-        </div>
-      )}
 
       <ReviewFilters
         sort={sort}

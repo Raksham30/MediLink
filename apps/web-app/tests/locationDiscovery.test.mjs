@@ -79,7 +79,7 @@ test('Location Discovery — HospitalDiscoveryCard renders GPS distance, city-ce
   assert.match(gpsHtml, /Sector 17 · 1\.2 km away/);
   assert.match(gpsHtml, /Approximate straight-line distance\./);
   assert.match(gpsHtml, /★ 4\.5 · 12 doctors/);
-  assert.match(gpsHtml, /\+1 more/);
+  assert.match(gpsHtml, /\+2 more/);
   assert.match(gpsHtml, /Demo Hospital/);
   assert.match(gpsHtml, /View Doctors/);
 

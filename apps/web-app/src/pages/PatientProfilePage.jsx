@@ -1,6 +1,8 @@
 import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
+import { ArrowLeft } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
+import Navbar from '../components/Navbar';
 import AvatarUploader from '../components/AvatarUploader';
 import ProfileCompletenessCard from '../components/ProfileCompletenessCard';
 import ContactVerificationPanel from '../components/ContactVerificationPanel';
@@ -150,78 +152,98 @@ export default function PatientProfilePage() {
 
   if (loading) {
     return (
-      <div style={{ maxWidth: '960px', margin: '32px auto', padding: '0 20px', color: '#64748b' }}>
-        Loading your profile...
+      <div className="app-layout">
+        {authContext ? <Navbar /> : null}
+        <main className="main-content">
+          <div className="card" style={{ textAlign: 'center', padding: '2.5rem', color: 'var(--slate-500)' }}>
+            Loading your profile...
+          </div>
+        </main>
       </div>
     );
   }
 
   return (
-    <div style={{ maxWidth: '960px', margin: '0 auto', padding: '24px 20px 48px' }}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '20px', flexWrap: 'wrap', gap: '12px' }}>
-        <div>
-          <Link to="/patient" style={{ color: '#0d9488', fontWeight: 600, fontSize: '0.88rem', textDecoration: 'none' }}>
-            &larr; Back to Patient Dashboard
+    <div className="app-layout">
+      {authContext ? <Navbar /> : null}
+
+      <main className="main-content">
+        <div style={{ marginBottom: '1rem' }}>
+          <Link
+            to="/patient"
+            className="btn btn-secondary btn-sm"
+            style={{ display: 'inline-flex', alignItems: 'center', gap: '0.375rem', textDecoration: 'none' }}
+          >
+            <ArrowLeft size={16} />
+            <span>Back to Patient Dashboard</span>
           </Link>
-          <h1 style={{ margin: '6px 0 0', fontSize: '1.6rem', color: '#0f172a' }}>My Profile &amp; Verification</h1>
         </div>
-        {dirty && (
-          <span style={{ fontSize: '0.82rem', fontWeight: 600, color: '#b45309', background: '#fef3c7', padding: '5px 12px', borderRadius: '999px' }}>
-            Unsaved changes
-          </span>
+
+        <div className="page-header">
+          <div>
+            <h1 className="page-title">My Profile &amp; Verification</h1>
+            <p className="page-subtitle">
+              Manage your personal details, avatar, contact verification, and emergency medical profile.
+            </p>
+          </div>
+          {dirty && (
+            <span className="badge status-pending">
+              Unsaved changes
+            </span>
+          )}
+        </div>
+
+        {toast && (
+          <div className="alert alert-success" role="status">
+            {toast}
+          </div>
         )}
-      </div>
 
-      {toast && (
-        <div style={{ marginBottom: '16px', padding: '12px 16px', borderRadius: '12px', background: '#ecfdf5', color: '#047857', border: '1px solid #a7f3d0', fontWeight: 600 }}>
-          {toast}
-        </div>
-      )}
+        {error && (
+          <div className="alert alert-error" role="alert">
+            {error}
+          </div>
+        )}
 
-      {error && (
-        <div style={{ marginBottom: '16px', padding: '12px 16px', borderRadius: '12px', background: '#fef2f2', color: '#b91c1c', border: '1px solid #fecaca', fontWeight: 500 }}>
-          {error}
-        </div>
-      )}
+        <div style={{ display: 'grid', gap: '1.25rem' }}>
+          <ProfileCompletenessCard completeness={profile?.completeness} />
 
-      <div style={{ display: 'grid', gap: '20px' }}>
-        <ProfileCompletenessCard completeness={profile?.completeness} />
+          {/* Avatar Section */}
+          <div className="card">
+            <h2 style={{ margin: '0 0 0.875rem', fontSize: '1.05rem', fontWeight: 700, color: 'var(--slate-900)' }}>
+              Profile Photo
+            </h2>
+            <AvatarUploader
+              name={profile?.name}
+              hasAvatar={Boolean(profile?.hasAvatar)}
+              avatarUrl={profile?.avatarUrl}
+              auth={auth}
+              onUpload={async (file) => {
+                const updated = await uploadMyAvatar(file, auth);
+                setProfile(updated);
+                showToast('Profile photo updated.');
+              }}
+              onDelete={async () => {
+                const updated = await deleteMyAvatar(auth);
+                setProfile(updated);
+                showToast('Profile photo removed.');
+              }}
+            />
+          </div>
 
-        {/* Avatar Section */}
-        <div style={{ background: '#ffffff', border: '1px solid #e2e8f0', borderRadius: '14px', padding: '20px' }}>
-          <h3 style={{ margin: '0 0 14px', fontSize: '1.05rem', color: '#0f172a' }}>Profile Photo</h3>
-          <AvatarUploader
-            name={profile?.name}
-            hasAvatar={Boolean(profile?.hasAvatar)}
-            avatarUrl={profile?.avatarUrl}
+          {/* Contact Verification */}
+          <ContactVerificationPanel
+            user={profile}
             auth={auth}
-            onUpload={async (file) => {
-              const updated = await uploadMyAvatar(file, auth);
-              setProfile(updated);
-              showToast('Profile photo updated.');
-            }}
-            onDelete={async () => {
-              const updated = await deleteMyAvatar(auth);
-              setProfile(updated);
-              showToast('Profile photo removed.');
-            }}
+            onUserUpdated={(updated) => syncFormFromUser(updated)}
+            onToast={showToast}
           />
-        </div>
 
-        {/* Contact Verification */}
-        <ContactVerificationPanel
-          user={profile}
-          auth={auth}
-          onUserUpdated={(updated) => syncFormFromUser(updated)}
-          onToast={showToast}
-        />
-
-        {/* Personal & Medical Profile Form */}
-        <form
-          onSubmit={handleSave}
-          style={{ background: '#ffffff', border: '1px solid #e2e8f0', borderRadius: '14px', padding: '22px' }}
-        >
-          <h3 style={{ margin: '0 0 16px', fontSize: '1.05rem', color: '#0f172a' }}>Personal Details</h3>
+          {/* Personal & Medical Profile Form */}
+          <form onSubmit={handleSave} className="card">
+            <h2 style={{ margin: '0 0 1rem', fontSize: '1.05rem', fontWeight: 700, color: 'var(--slate-900)' }}>
+              Personal Details
+            </h2>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: '14px', marginBottom: '20px' }}>
             <label style={{ display: 'grid', gap: '6px', fontSize: '0.86rem', fontWeight: 600, color: '#334155' }}>
               Full Name
@@ -362,24 +384,15 @@ export default function PatientProfilePage() {
           <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '12px' }}>
             <button
               type="submit"
+              className="btn btn-primary"
               disabled={saving}
-              style={{
-                padding: '10px 20px',
-                borderRadius: '10px',
-                border: 'none',
-                background: '#0d9488',
-                color: '#ffffff',
-                fontWeight: 700,
-                fontSize: '0.92rem',
-                cursor: saving ? 'not-allowed' : 'pointer',
-                opacity: saving ? 0.7 : 1,
-              }}
             >
               {saving ? 'Saving...' : 'Save Profile'}
             </button>
           </div>
         </form>
-      </div>
+        </div>
+      </main>
     </div>
   );
 }

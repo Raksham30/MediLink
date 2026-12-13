@@ -28,15 +28,17 @@ export default function NotificationBell() {
   const [filter, setFilter] = useState('all'); // 'all' | 'unread'
   const dropdownRef = useRef(null);
   const seenReviewNotifIdsRef = useRef(new Set());
+  const accessTokenRef = useRef(accessToken);
+  accessTokenRef.current = accessToken;
 
   const fetchNotifications = async () => {
-    if (!user?.id) return;
+    if (!user?.id || !accessTokenRef.current) return;
     try {
       setLoading(true);
       const res = await authFetch(
         `${APPOINTMENT_API_URL}/api/notifications/recipient/${user.id}?limit=30`,
         {},
-        { accessToken, refreshAccessToken }
+        { accessToken: accessTokenRef.current, refreshAccessToken }
       );
       if (!res.ok) return;
       const data = await res.json();

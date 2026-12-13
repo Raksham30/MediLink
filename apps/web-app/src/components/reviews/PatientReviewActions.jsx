@@ -39,9 +39,17 @@ export default function PatientReviewActions({
   if (review) {
     const isEdited = Boolean(review.isEdited || review.editedAt);
     return (
-      <div className={`review-history-actions ${className}`.trim()}>
-        <span className="review-rating">
-          <StarRating rating={review.rating} size={15} />
+      <div
+        className={`review-history-actions ${className}`.trim()}
+        style={{
+          display: 'inline-flex',
+          flexDirection: 'column',
+          alignItems: 'flex-end',
+          gap: '0.375rem',
+        }}
+      >
+        <span className="review-rating" style={{ display: 'inline-flex', alignItems: 'center', gap: '0.375rem' }}>
+          <StarRating rating={review.rating} size={14} />
           {isEdited && (
             <span className="review-edited-badge">Edited</span>
           )}
@@ -49,25 +57,11 @@ export default function PatientReviewActions({
 
         <button
           type="button"
-          className="review-link"
+          className="btn btn-outline-primary btn-sm"
+          style={{ padding: '0.22rem 0.6rem', fontSize: '0.75rem', fontWeight: 600 }}
           onClick={() => onViewReview?.(review, appointment, doctorMeta)}
         >
-          View Review
-        </button>
-        <button
-          type="button"
-          className="review-link"
-          onClick={() => onEditReview?.(review, appointment, doctorMeta)}
-        >
-          Edit Review
-        </button>
-        <button
-          type="button"
-          className="review-link"
-          style={{ color: '#a1192e' }}
-          onClick={() => onDeleteReview?.(review, appointment, doctorMeta)}
-        >
-          Delete Review
+          Manage Review
         </button>
       </div>
     );

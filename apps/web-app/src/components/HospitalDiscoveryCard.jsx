@@ -11,8 +11,8 @@ export default function HospitalDiscoveryCard({ hospital, mode, onViewDoctors, b
       : [hospital.city, hospital.state].filter(Boolean).join(', ') || 'Location available';
 
   const specs = Array.isArray(hospital.specializations) ? hospital.specializations : [];
-  const visibleSpecs = specs.slice(0, 3);
-  const extraCount = Math.max(0, specs.length - 3);
+  const visibleSpecs = specs.slice(0, 2);
+  const extraCount = Math.max(0, specs.length - 2);
 
   const ratingText =
     hospital.rating !== null && hospital.rating !== undefined
@@ -163,7 +163,16 @@ export default function HospitalDiscoveryCard({ hospital, mode, onViewDoctors, b
             <span>{ratingText}</span>
           </div>
 
-          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px', minHeight: '28px' }}>
+          <div
+            style={{
+              display: 'flex',
+              flexWrap: 'nowrap',
+              overflow: 'hidden',
+              alignItems: 'center',
+              gap: '6px',
+              minHeight: '28px',
+            }}
+          >
             {visibleSpecs.map((spec) => (
               <span
                 key={spec}
@@ -177,6 +186,8 @@ export default function HospitalDiscoveryCard({ hospital, mode, onViewDoctors, b
                   borderRadius: '999px',
                   background: '#f1f5f9',
                   color: '#334155',
+                  whiteSpace: 'nowrap',
+                  flexShrink: 0,
                 }}
               >
                 <Stethoscope size={11} aria-hidden="true" />
@@ -192,6 +203,8 @@ export default function HospitalDiscoveryCard({ hospital, mode, onViewDoctors, b
                   borderRadius: '999px',
                   background: '#f0fdfa',
                   color: '#0f766e',
+                  whiteSpace: 'nowrap',
+                  flexShrink: 0,
                 }}
               >
                 +{extraCount} more

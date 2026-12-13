@@ -1,5 +1,5 @@
-import React from 'react';
-import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
+import React, { useEffect } from 'react';
+import { BrowserRouter, Routes, Route, Navigate, useLocation as useRouterLocation } from 'react-router-dom';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { LocationProvider } from './context/LocationContext';
 import { ReviewPromptProvider } from './context/ReviewPromptContext';
@@ -42,11 +42,20 @@ function RootRedirect() {
   return <Navigate to="/patient" replace />;
 }
 
+function ScrollToTop() {
+  const { pathname } = useRouterLocation();
+  useEffect(() => {
+    window.scrollTo(0, 0);
+  }, [pathname]);
+  return null;
+}
+
 export default function App() {
   return (
     <AuthProvider>
       <LocationProvider>
         <BrowserRouter>
+          <ScrollToTop />
           <ReviewPromptProvider>
             <Routes>
             {/* Public Auth & Doctor Profile Routes */}

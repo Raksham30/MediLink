@@ -1,9 +1,8 @@
-import React, { useEffect, useState, useCallback } from 'react';
+import React, { useEffect, useState, useCallback, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import Navbar from '../components/Navbar';
 import AddHospitalModal from '../components/AddHospitalModal';
-import AdminDoctorVerificationPanel from '../components/AdminDoctorVerificationPanel';
 import { AdminReviewModeration } from '../components/reviews';
 import { authFetch } from '../utils/api';
 import { formatFeeDisplay, formatINR } from '../utils/currency';
@@ -32,12 +31,21 @@ import {
   ResponsiveContainer,
   Cell,
   CartesianGrid,
+  Legend,
 } from 'recharts';
 
 const HOSPITAL_API_URL =
   import.meta.env.VITE_HOSPITAL_API_URL || 'http://localhost:5002';
+const APPOINTMENT_API_URL =
+  import.meta.env.VITE_APPOINTMENT_API_URL || 'http://localhost:5003';
 const PAYMENT_API_URL =
   import.meta.env.VITE_PAYMENT_API_URL || 'http://localhost:5004';
+
+const STATUS_CHART_COLORS = {
+  scheduled: '#059669',
+  completed: '#0284c7',
+  cancelled: '#ef4444',
+};
 
 const CHART_COLORS = [
   '#059669',
@@ -125,15 +133,16 @@ function DashboardHospitalCard({ hospital, navigate }) {
 
         <div
           style={{
-            display: 'flex',
-            gap: '12px',
+            display: 'grid',
+            gridTemplateColumns: 'repeat(3, minmax(0, 1fr))',
+            gap: '10px',
             marginTop: '22px',
           }}
         >
           <div
             style={{
-              flex: 1,
-              padding: '12px',
+              minWidth: 0,
+              padding: '10px',
               background: '#f8fafc',
               borderRadius: '10px',
             }}
@@ -198,8 +207,8 @@ function DashboardHospitalCard({ hospital, navigate }) {
 
           <div
             style={{
-              flex: 1,
-              padding: '12px',
+              minWidth: 0,
+              padding: '10px',
               background: '#ecfdf5',
               borderRadius: '10px',
             }}
@@ -208,12 +217,13 @@ function DashboardHospitalCard({ hospital, navigate }) {
               style={{
                 display: 'flex',
                 alignItems: 'center',
-                gap: '7px',
+                gap: '5px',
                 color: '#047857',
-                fontSize: '0.8rem',
+                fontSize: '0.78rem',
+                whiteSpace: 'nowrap',
               }}
             >
-              <IndianRupee size={15} />
+              <IndianRupee size={14} />
               Default Fee
             </div>
 
@@ -221,8 +231,9 @@ function DashboardHospitalCard({ hospital, navigate }) {
               style={{
                 display: 'block',
                 marginTop: '5px',
-                fontSize: '1.1rem',
+                fontSize: '0.98rem',
                 color: '#065f46',
+                whiteSpace: 'nowrap',
               }}
             >
               {formatFeeDisplay(hospital.defaultFee ?? 200)}
@@ -269,33 +280,36 @@ export default function AdminDashboard() {
   const [txPage, setTxPage] = useState(1);
   const [txPages, setTxPages] = useState(1);
 
-  const fetchHospitals = async () => {
+  // Admin booking analytics state
+  const [bookingAnalytics, setBookingAnalytics] = useState(null);
+  const [loadingBookingAnalytics, setLoadingBookingAnalytics] = useState(false);
+  const [bookingAnalyticsError, setBookingAnalyticsError] = useState(null);
+  const [analyticsView, setAnalyticsView] = useState('status'); // 'status' | 'trend' | 'hospital'
+
+  const accessTokenRef = useRef(accessToken);
+  accessTokenRef.current = accessToken;
+  const hasToken = Boolean(accessToken);
+
+  const fetchHospitals = useCallback(async ({ silent = false } = {}) => {
     try {
-      setLoading(true);
+      if (!silent) setLoading(true);
       setError(null);
 
       if (!user?.id) {
         throw new Error('Admin user information is missing.');
       }
 
-      if (!accessToken) {
+      if (!accessTokenRef.current) {
         throw new Error('Authentication token is missing. Please sign in again.');
       }
 
       const url = `${HOSPITAL_API_URL}/api/hospitals/by-admin/${user.id}`;
 
-      console.log('🏥 Fetching hospitals from:', url);
-      console.log('👤 Admin ID:', user.id);
-      console.log('🔐 Access token available:', !!accessToken);
-
-      const res = await fetch(url, {
-        method: 'GET',
-        headers: {
-          Authorization: `Bearer ${accessToken}`,
-          'Content-Type': 'application/json',
-        },
-        credentials: 'include',
-      });
+      const res = await authFetch(
+        url,
+        { method: 'GET' },
+        { accessToken: accessTokenRef.current, refreshAccessToken }
+      );
 
       let data;
 
@@ -333,16 +347,16 @@ export default function AdminDashboard() {
     } finally {
       setLoading(false);
     }
-  };
+  }, [user?.id, refreshAccessToken]);
 
   useEffect(() => {
-    if (user?.id && accessToken) {
+    if (user?.id && hasToken) {
       fetchHospitals();
     }
-  }, [user?.id, accessToken]);
+  }, [user?.id, hasToken, fetchHospitals]);
 
   const fetchTransactions = useCallback(async () => {
-    if (!user?.id || !accessToken) return;
+    if (!user?.id || !accessTokenRef.current) return;
     try {
       setLoadingTx(true);
       setTxError(null);
@@ -356,7 +370,7 @@ export default function AdminDashboard() {
       const res = await authFetch(
         `${PAYMENT_API_URL}/api/payments/admin/transactions?${params.toString()}`,
         { method: 'GET' },
-        { accessToken, refreshAccessToken }
+        { accessToken: accessTokenRef.current, refreshAccessToken }
       );
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
@@ -374,11 +388,41 @@ export default function AdminDashboard() {
     } finally {
       setLoadingTx(false);
     }
-  }, [user?.id, accessToken, refreshAccessToken, txPage, txHospitalFilter, txStatusFilter]);
+  }, [user?.id, hasToken, refreshAccessToken, txPage, txHospitalFilter, txStatusFilter]);
 
   useEffect(() => {
     fetchTransactions();
   }, [fetchTransactions]);
+
+  const fetchBookingAnalytics = useCallback(async () => {
+    if (!user?.id || !accessTokenRef.current) return;
+    try {
+      setLoadingBookingAnalytics(true);
+      setBookingAnalyticsError(null);
+      const res = await authFetch(
+        `${APPOINTMENT_API_URL}/api/appointments/admin/analytics?days=14`,
+        { method: 'GET' },
+        { accessToken: accessTokenRef.current, refreshAccessToken }
+      );
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        throw new Error(data.message || `Appointment service error (${res.status})`);
+      }
+      setBookingAnalytics(data.data || null);
+    } catch (err) {
+      if (err instanceof TypeError) {
+        setBookingAnalyticsError('Could not reach the Appointment service.');
+      } else {
+        setBookingAnalyticsError(err.message);
+      }
+    } finally {
+      setLoadingBookingAnalytics(false);
+    }
+  }, [user?.id, hasToken, refreshAccessToken]);
+
+  useEffect(() => {
+    fetchBookingAnalytics();
+  }, [fetchBookingAnalytics]);
 
   const totalHospitals = hospitals.length;
 
@@ -623,80 +667,209 @@ export default function AdminDashboard() {
           </div>
 
           <div className="chart-card">
-            <div className="chart-card-header">
-              <h3 className="chart-card-title">
-                Appointments & Booking Analytics
-              </h3>
-
-              <p className="chart-card-subtitle">
-                Cross-facility appointment metrics
-              </p>
-            </div>
-
             <div
+              className="chart-card-header"
               style={{
-                height: '100%',
-                minHeight: '300px',
-                padding: '20px',
                 display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
+                justifyContent: 'space-between',
+                alignItems: 'flex-start',
+                flexWrap: 'wrap',
+                gap: '0.75rem',
               }}
             >
+              <div>
+                <h3 className="chart-card-title">
+                  Appointments & Booking Analytics
+                </h3>
+                <p className="chart-card-subtitle">
+                  Cross-facility appointment metrics
+                </p>
+              </div>
+
+              <div style={{ display: 'inline-flex', gap: '0.35rem', flexWrap: 'wrap' }}>
+                {[
+                  { key: 'status', label: 'By Status' },
+                  { key: 'trend', label: 'By Date' },
+                ].map((tab) => (
+                  <button
+                    key={tab.key}
+                    type="button"
+                    onClick={() => setAnalyticsView(tab.key)}
+                    style={{
+                      padding: '0.28rem 0.65rem',
+                      fontSize: '0.75rem',
+                      fontWeight: 600,
+                      borderRadius: '8px',
+                      border:
+                        analyticsView === tab.key
+                          ? '1px solid #10b981'
+                          : '1px solid #e2e8f0',
+                      background:
+                        analyticsView === tab.key ? '#ecfdf5' : '#ffffff',
+                      color: analyticsView === tab.key ? '#047857' : '#64748b',
+                      cursor: 'pointer',
+                    }}
+                  >
+                    {tab.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {bookingAnalytics?.summary && bookingAnalytics.summary.total > 0 && (
               <div
                 style={{
-                  width: '100%',
-                  height: '100%',
-                  border: '2px dashed #cbd5e1',
-                  borderRadius: '16px',
                   display: 'flex',
-                  flexDirection: 'column',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  textAlign: 'center',
-                  padding: '30px',
-                  background: '#f8fafc',
+                  flexWrap: 'wrap',
+                  gap: '0.5rem',
+                  marginBottom: '0.75rem',
                 }}
               >
+                <span className="badge department">
+                  Total: <strong>{bookingAnalytics.summary.total}</strong>
+                </span>
+                <span className="badge status-scheduled">
+                  Scheduled: {bookingAnalytics.summary.scheduled}
+                </span>
+                <span className="badge status-completed">
+                  Completed: {bookingAnalytics.summary.completed}
+                </span>
+                <span className="badge status-cancelled">
+                  Cancelled: {bookingAnalytics.summary.cancelled}
+                </span>
+              </div>
+            )}
+
+            <div className="chart-wrapper" style={{ minHeight: '260px' }}>
+              {loadingBookingAnalytics ? (
                 <div
                   style={{
-                    width: '58px',
-                    height: '58px',
-                    borderRadius: '50%',
-                    background: '#e2e8f0',
+                    height: '100%',
                     display: 'flex',
                     alignItems: 'center',
                     justifyContent: 'center',
-                    marginBottom: '18px',
-                  }}
-                >
-                  <Calendar
-                    size={26}
-                    color="#64748b"
-                  />
-                </div>
-
-                <h3
-                  style={{
-                    margin: '0 0 10px',
-                    color: '#334155',
-                  }}
-                >
-                  No Booking Data Available
-                </h3>
-
-                <p
-                  style={{
-                    margin: 0,
-                    maxWidth: '400px',
                     color: '#64748b',
-                    lineHeight: 1.6,
+                    fontSize: '0.875rem',
                   }}
                 >
-                  Appointment analytics will appear here once
-                  patient bookings exist in the platform.
-                </p>
-              </div>
+                  Loading booking analytics...
+                </div>
+              ) : bookingAnalyticsError ? (
+                <div
+                  style={{
+                    height: '100%',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    gap: '0.75rem',
+                    textAlign: 'center',
+                    color: '#b91c1c',
+                    padding: '1rem',
+                  }}
+                >
+                  <div style={{ fontSize: '0.875rem' }}>{bookingAnalyticsError}</div>
+                  <button
+                    type="button"
+                    className="btn btn-secondary btn-sm"
+                    onClick={fetchBookingAnalytics}
+                  >
+                    <RefreshCw size={14} /> Retry
+                  </button>
+                </div>
+              ) : !bookingAnalytics?.summary || bookingAnalytics.summary.total === 0 ? (
+                <div
+                  style={{
+                    width: '100%',
+                    height: '100%',
+                    border: '2px dashed #cbd5e1',
+                    borderRadius: '16px',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    textAlign: 'center',
+                    padding: '24px',
+                    background: '#f8fafc',
+                  }}
+                >
+                  <div
+                    style={{
+                      width: '52px',
+                      height: '52px',
+                      borderRadius: '50%',
+                      background: '#e2e8f0',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      marginBottom: '12px',
+                    }}
+                  >
+                    <Calendar size={24} color="#64748b" />
+                  </div>
+                  <h3 style={{ margin: '0 0 8px', color: '#334155' }}>
+                    No Booking Data Available
+                  </h3>
+                  <p style={{ margin: 0, maxWidth: '380px', color: '#64748b', fontSize: '0.85rem', lineHeight: 1.5 }}>
+                    Appointment analytics will appear here once patient bookings exist in the platform.
+                  </p>
+                </div>
+              ) : analyticsView === 'status' ? (
+                <ResponsiveContainer width="100%" height="100%">
+                  <BarChart
+                    data={bookingAnalytics.byStatus || []}
+                    margin={{ top: 10, right: 10, left: -20, bottom: 10 }}
+                  >
+                    <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#e2e8f0" />
+                    <XAxis dataKey="label" tick={{ fill: '#64748b', fontSize: 12 }} />
+                    <YAxis allowDecimals={false} tick={{ fill: '#64748b', fontSize: 12 }} />
+                    <Tooltip
+                      contentStyle={{
+                        backgroundColor: '#ffffff',
+                        borderColor: '#e2e8f0',
+                        borderRadius: '8px',
+                        boxShadow: '0 4px 6px rgba(0,0,0,0.08)',
+                      }}
+                      formatter={(value) => [`${value} booking(s)`, 'Count']}
+                    />
+                    <Bar dataKey="count" maxBarSize={56} radius={[6, 6, 0, 0]}>
+                      {(bookingAnalytics.byStatus || []).map((entry) => (
+                        <Cell
+                          key={entry.status}
+                          fill={STATUS_CHART_COLORS[entry.status] || '#059669'}
+                        />
+                      ))}
+                    </Bar>
+                  </BarChart>
+                </ResponsiveContainer>
+              ) : (
+                <ResponsiveContainer width="100%" height="100%">
+                  <BarChart
+                    data={bookingAnalytics.dailyTrend || []}
+                    margin={{ top: 10, right: 10, left: -20, bottom: 5 }}
+                  >
+                    <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#e2e8f0" />
+                    <XAxis
+                      dataKey="label"
+                      tick={{ fill: '#64748b', fontSize: 11 }}
+                      interval="preserveStartEnd"
+                    />
+                    <YAxis allowDecimals={false} tick={{ fill: '#64748b', fontSize: 12 }} />
+                    <Tooltip
+                      contentStyle={{
+                        backgroundColor: '#ffffff',
+                        borderColor: '#e2e8f0',
+                        borderRadius: '8px',
+                        boxShadow: '0 4px 6px rgba(0,0,0,0.08)',
+                      }}
+                    />
+                    <Legend wrapperStyle={{ fontSize: '12px' }} />
+                    <Bar dataKey="scheduled" name="Scheduled" stackId="a" maxBarSize={40} fill="#059669" />
+                    <Bar dataKey="completed" name="Completed" stackId="a" maxBarSize={40} fill="#0284c7" />
+                    <Bar dataKey="cancelled" name="Cancelled" stackId="a" maxBarSize={40} fill="#ef4444" radius={[4, 4, 0, 0]} />
+                  </BarChart>
+                </ResponsiveContainer>
+              )}
             </div>
           </div>
         </div>
@@ -989,7 +1162,6 @@ export default function AdminDashboard() {
           )}
         </div>
 
-        <AdminDoctorVerificationPanel auth={{ accessToken, refreshAccessToken }} />
         <AdminReviewModeration auth={{ accessToken, refreshAccessToken }} />
       </main>
 
