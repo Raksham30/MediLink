@@ -64,6 +64,40 @@ const getTransporter = (cfg = getSmtpConfig()) => {
   return cachedTransporter;
 };
 
+// Brevo can echo arbitrary request fields. Only emit fixed diagnostic phrases.
+const brevoReasons = [
+  [/unrecogni[sz]ed ip|unauthori[sz]ed ip|ip.{0,80}(?:not allowed|not authori[sz]ed|blocked|whitelist|allowlist)/i, 'IP address not authorized'],
+  [/smtp.{0,40}(?:not yet activated|not activated|inactive|disabled|suspended)/i, 'SMTP account inactive or suspended'],
+  [/transactional.{0,60}(?:not activated|disabled|suspended|blocked)/i, 'Transactional email disabled or suspended'],
+  [/account.{0,40}(?:suspended|disabled|blocked|deactivated)/i, 'Account suspended or blocked'],
+  [/account.{0,40}(?:not yet activated|not activated|not validated|pending)/i, 'Account activation or validation pending'],
+  [/sender.{0,100}(?:unverified|not verified|not validated|not valid|not authori[sz]ed|not allowed|inactive)/i, 'Sender not verified or authorized'],
+  [/domain.{0,80}(?:not authenticated|not verified|not validated)/i, 'Domain not authenticated or verified'],
+  [/key not found|invalid api[ -]?key|api[ -]?key.{0,40}(?:invalid|expired|disabled)/i, 'API key invalid or inactive'],
+  [/permission|scope|not allowed to access|not authori[sz]ed to access/i, 'Insufficient access permissions'],
+  [/credits?|quota|daily limit/i, 'Email credit or quota restriction'],
+  [/rate limit|too many requests/i, 'Rate limit exceeded'],
+  [/access denied|forbidden/i, 'Access denied'],
+];
+
+const brevoCodes = new Set([
+  'unauthorized', 'forbidden', 'permission_denied', 'access_denied', 'not_enough_credits',
+  'account_under_suspension', 'account_not_activated', 'invalid_parameter', 'missing_parameter',
+  'invalid_request', 'method_not_allowed', 'out_of_range', 'duplicate_parameter',
+  'duplicate_request', 'document_not_found', 'internal_error', 'too_many_requests',
+  'rate_limit_exceeded', 'bad_request', 'not_acceptable', 'invalid_api_key', 'ip_not_authorized',
+]);
+
+const readBrevoError = async (response) => {
+  const body = await response.json().catch(() => null);
+  const message = typeof body?.message === 'string' ? body.message.slice(0, 2048) : '';
+  const reason = brevoReasons.find(([pattern]) => pattern.test(message));
+  return {
+    brevoCode: brevoCodes.has(body?.code) ? body.code : 'unknown',
+    brevoMessage: reason?.[1] || (message ? 'Unrecognized provider message withheld' : 'No JSON error message'),
+  };
+};
+
 const deliver = async ({ to, subject, text, html }, transporterOverride) => {
   let cfg;
   try {
@@ -75,6 +109,7 @@ const deliver = async ({ to, subject, text, html }, transporterOverride) => {
 
   let status;
   let signal;
+  let diagnostics;
   try {
     if (cfg.provider === 'smtp') {
       const transporter = transporterOverride || getTransporter(cfg.smtp);
@@ -94,7 +129,7 @@ const deliver = async ({ to, subject, text, html }, transporterOverride) => {
     });
     status = response.status;
     if (!response.ok) {
-      await response.body?.cancel();
+      diagnostics = await readBrevoError(response);
       throw new Error('Submission rejected');
     }
     const { messageId } = await response.json();
@@ -104,7 +139,7 @@ const deliver = async ({ to, subject, text, html }, transporterOverride) => {
     // Provider messages can include addresses, credentials or message content.
     const timeout = signal?.aborted || ['AbortError', 'TimeoutError'].includes(error.name);
     console.error('[emailService] Delivery failed', {
-      provider: cfg.provider, status, timeout,
+      provider: cfg.provider, status, timeout, ...diagnostics,
     });
     if (status === 429) {
       throw new AppError('Email delivery is busy. Please try again in a few minutes.', 503);
