@@ -90,7 +90,22 @@ const getDeliveryConfig = () => {
     }
     return { provider, smtp };
   }
-  if (provider !== 'brevo') throw new Error('EMAIL_PROVIDER must be smtp or brevo');
+  if (provider === 'gmail_api') {
+    const clientId = process.env.GMAIL_CLIENT_ID?.trim();
+    const clientSecret = process.env.GMAIL_CLIENT_SECRET?.trim();
+    const refreshToken = process.env.GMAIL_REFRESH_TOKEN?.trim();
+    const address = process.env.GMAIL_SENDER_EMAIL?.trim();
+    const name = process.env.GMAIL_SENDER_NAME?.trim() || 'MediLink';
+    if (!clientId) throw new Error('Missing GMAIL_CLIENT_ID');
+    if (!clientSecret) throw new Error('Missing GMAIL_CLIENT_SECRET');
+    if (!refreshToken) throw new Error('Missing GMAIL_REFRESH_TOKEN');
+    if (!address || !/^[^\s@<>,;]+@[^\s@<>,;]+\.[^\s@<>,;]+$/.test(address)) {
+      throw new Error('Invalid or missing GMAIL_SENDER_EMAIL');
+    }
+    if (/[\r\n]/.test(name)) throw new Error('Invalid GMAIL_SENDER_NAME');
+    return { provider, clientId, clientSecret, refreshToken, sender: { address, name } };
+  }
+  if (provider !== 'brevo') throw new Error('EMAIL_PROVIDER must be smtp, gmail_api or brevo');
 
   const apiKey = process.env.BREVO_API_KEY?.trim();
   const email = process.env.BREVO_SENDER_EMAIL?.trim();

@@ -98,6 +98,40 @@ const readBrevoError = async (response) => {
   };
 };
 
+let gmailClient;
+const sendGmail = async (cfg, message) => {
+  // Reuse OAuth credentials across sends so Google can cache and refresh access tokens.
+  if (!gmailClient) {
+    const { google } = require('googleapis');
+    const auth = new google.auth.OAuth2(cfg.clientId, cfg.clientSecret);
+    auth.setCredentials({ refresh_token: cfg.refreshToken });
+    gmailClient = google.gmail({ version: 'v1', auth });
+  }
+  const composer = nodemailer.createTransport({ streamTransport: true, buffer: true, newline: 'windows' });
+  const { message: mime } = await composer.sendMail({ from: cfg.sender, ...message });
+  const { data } = await gmailClient.users.messages.send({
+    userId: 'me',
+    requestBody: { raw: mime.toString('base64url') },
+  }, { timeout: 15000 });
+  if (!data?.id) throw new Error('Missing message ID');
+  return { messageId: data.id };
+};
+
+// Google errors may contain the entire OAuth or MIME request. Log fixed categories only.
+const gmailFailure = (error, status) => {
+  const detail = error.response?.data?.error;
+  const reason = detail?.errors?.[0]?.reason;
+  if (status === 429 || detail?.status === 'RESOURCE_EXHAUSTED' ||
+      ['rateLimitExceeded', 'userRateLimitExceeded', 'dailyLimitExceeded', 'quotaExceeded'].includes(reason)) {
+    return 'rate_limit';
+  }
+  if (detail === 'invalid_grant') return 'refresh_token_rejected';
+  if (status === 401 || detail === 'invalid_client') return 'authentication_failed';
+  if (status === 403 || detail === 'invalid_scope') return 'permission_denied';
+  if (!error.response && error.code) return 'network_failure';
+  return 'submission_failed';
+};
+
 const deliver = async ({ to, subject, text, html }, transporterOverride) => {
   let cfg;
   try {
@@ -115,6 +149,10 @@ const deliver = async ({ to, subject, text, html }, transporterOverride) => {
       const transporter = transporterOverride || getTransporter(cfg.smtp);
       const info = await transporter.sendMail({ from: cfg.smtp.from, to, subject, text, html });
       return { messageId: info?.messageId || null };
+    }
+
+    if (cfg.provider === 'gmail_api') {
+      return await sendGmail(cfg, { to, subject, text, html });
     }
 
     signal = AbortSignal.timeout(cfg.timeout);
@@ -137,11 +175,17 @@ const deliver = async ({ to, subject, text, html }, transporterOverride) => {
     return { messageId };
   } catch (error) {
     // Provider messages can include addresses, credentials or message content.
-    const timeout = signal?.aborted || ['AbortError', 'TimeoutError'].includes(error.name);
+    if (cfg.provider === 'gmail_api') {
+      const code = error.response?.status;
+      if (Number.isInteger(code) && code >= 400 && code <= 599) status = code;
+      diagnostics = { reason: gmailFailure(error, status) };
+    }
+    const timeout = signal?.aborted || ['AbortError', 'TimeoutError'].includes(error.name)
+      || error.code === 'ETIMEDOUT';
     console.error('[emailService] Delivery failed', {
       provider: cfg.provider, status, timeout, ...diagnostics,
     });
-    if (status === 429) {
+    if (status === 429 || diagnostics?.reason === 'rate_limit') {
       throw new AppError('Email delivery is busy. Please try again in a few minutes.', 503);
     }
     throw new AppError(timeout
