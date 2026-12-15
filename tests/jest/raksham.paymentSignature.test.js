@@ -1,9 +1,12 @@
 const crypto = require('crypto');
 const {
-  timingSafeHexEqual,
   verifyPaymentSignature,
   verifyWebhookSignature,
 } = require('../../services/payment-service/src/utils/signatureVerification');
+const {
+    finalizeCapturedPayment
+} = require('../../services/payment-service/src/services/paymentService');
+
 
 describe('Raksham Sharma (24109985871) - Razorpay Signature & Webhook Verification', () => {
   const keySecret = 'rzp_test_secret_12345';
@@ -54,11 +57,21 @@ describe('Raksham Sharma (24109985871) - Razorpay Signature & Webhook Verificati
     expect(verifyWebhookSignature({ rawBody, signature, secret: webhookSecret })).toBe(true);
     expect(verifyWebhookSignature({ rawBody: Buffer.from('{"event":"tampered"}'), signature, secret: webhookSecret })).toBe(false);
   });
+  test('5. finalizeCapturedPayment rejects mismatched payment amount', async () => {
+    const paymentDoc = {
+        amount: 50000,
+        currency: 'INR'
+    };
 
-  test('5. timingSafeHexEqual rejects malformed or non-64-char hex digests safely', () => {
-    const validHex = 'a'.repeat(64);
-    expect(timingSafeHexEqual(validHex, validHex)).toBe(true);
-    expect(timingSafeHexEqual('not-hex', validHex)).toBe(false);
-    expect(timingSafeHexEqual('a'.repeat(32), validHex)).toBe(false);
-  });
+    const rpPaymentEntity = {
+        id: 'pay_test_001',
+        amount: 40000,
+        currency: 'INR',
+        status: 'captured'
+    };
+
+    await expect(
+        finalizeCapturedPayment(paymentDoc, rpPaymentEntity)
+    ).rejects.toThrow('Captured amount mismatch against locked fee.');
+});
 });

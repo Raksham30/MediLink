@@ -1,19 +1,25 @@
 # MediLink
 
-**A full-stack, multi-hospital healthcare appointment, medical records, payment, and AI health navigation platform built with React + Vite, 6 Node.js/Express microservices, MongoDB Atlas + GridFS, Razorpay Test Mode, and Groq SDK.**
+**A full-stack, multi-hospital healthcare appointment, medical records, payment, and AI health navigation platform built with React + Vite, 6 Node.js/Express microservices, MongoDB Atlas + GridFS, Razorpay Test Mode, Google Gmail API, and Groq SDK.**
 
+[![Live Demo](https://img.shields.io/badge/Live%20App-medi--link--xi.vercel.app-0F766E?style=flat-square)](https://medi-link-xi.vercel.app/)
 [![Node.js](https://img.shields.io/badge/Node.js-Express-339933?style=flat-square&logo=node.js&logoColor=white)](https://expressjs.com/)
 [![React](https://img.shields.io/badge/React-Vite-61DAFB?style=flat-square&logo=react&logoColor=black)](https://react.dev/)
 [![MongoDB](https://img.shields.io/badge/MongoDB-Atlas%20%2B%20GridFS-47A248?style=flat-square&logo=mongodb&logoColor=white)](https://www.mongodb.com/)
 [![Razorpay](https://img.shields.io/badge/Payments-Razorpay%20Test%20Mode-02042B?style=flat-square)](https://razorpay.com/)
 [![Jest](https://img.shields.io/badge/Testing-Jest%2020%2F20-C21325?style=flat-square&logo=jest&logoColor=white)](https://jestjs.io/)
 
-## Project Documentation
+## Live Deployment
 
-| Document | Format | Access |
+| Component | Platform | Production URL |
 | --- | --- | --- |
-| Final Project Presentation | PPTX | [View Presentation](./documentation/MediLink_BEE_Final_Presentation.pptx) |
-| Jest Testing Report | Markdown | [View Testing Report](./documentation/JEST_TESTING_REPORT.md) |
+| Web App (React + Vite) | Vercel | https://medi-link-xi.vercel.app/ |
+| Auth Service | Railway | https://medilink-auth-production.up.railway.app |
+| Hospital Service | Railway | https://medilink-hospital-production.up.railway.app |
+| Appointment Service | Railway | https://medilink-appointment-production.up.railway.app |
+| Payment Service | Railway | https://medilink-payment-production.up.railway.app |
+| Consultation Service | Railway | https://medilink-consultation-production.up.railway.app |
+| AI Service | Railway | https://medilink-ai-production.up.railway.app |
 
 ## Services & Ports
 
@@ -29,12 +35,12 @@
 
 ## Key Features
 
-1. **Authentication & RBAC (`5001`):** User registration with email OTP + welcome email, login with 6-digit email OTP, JWT RBAC (`patient`, `doctor`, `admin`), dependent family member management, and GridFS profile avatars.
-2. **Hospital Discovery & Pricing (`5002`):** GPS (`2dsphere`), city, and state hospital/doctor discovery, 3-level authoritative fee hierarchy in integer paise (`Doctor > Category > Hospital`), doctor verification, and verified patient reviews with moderation.
-3. **Appointments & 10-Min Slot Holds (`5003`):** Dynamic slot generation, atomic 10-minute `SlotHold` transactions preventing double-booking, self/dependent bookings, and transactional cancellations.
-4. **Payments & Refunds (`5004`):** Razorpay Test Mode checkout, HMAC-SHA256 payment & webhook verification, idempotent webhook processing, and automated refund initiation on cancellation.
-5. **Consultations & Medical Reports (`5005`):** GridFS PDF medical report uploads, explicit consent-gated sharing, clinical remarks/amendments, prescription PDF downloads, and follow-up reminders.
-6. **AI Health Navigation (`5006`):** Groq LLM symptom guidance validated by Zod schemas, negation-aware safety layer with India emergency override (`112` / Tele-MANAS / KIRAN), and deterministic real-doctor ranking (no LLM doctor selection).
+1. **Authentication, Profiles & Notifications (`5001`, `5003`):** User registration and login with 6-digit email OTP + welcome emails via **Google Gmail API**, JWT RBAC (`patient`, `doctor`, `admin`), patient profiles & GridFS avatars, location context, admin analytics, payment history, and appointment notifications/reminders.
+2. **Hospital Discovery, Demo Seed & Verified Reviews (`5002`):** GPS (`2dsphere` + `$geoNear`), city, and state hospital/doctor discovery (including deterministic demo dataset of 300 hospitals and ~3,000 doctors), 3-level authoritative fee hierarchy in integer paise (`Doctor > Category > Hospital`), verified patient reviews (1 per completed appointment), Manage Review (view/edit/delete), `DoctorRatingSummary` aggregation, and admin review moderation.
+3. **Appointments, 10-Min Slot Holds & Rescheduling (`5003`):** Dynamic slot generation, atomic 10-minute `SlotHold` locks (`findOneAndUpdate` + unique `{ doctorId, date }` index catching `11000` as `409 Conflict`), application-level `expiresAt > now` enforcement, self/dependent bookings, transactional rescheduling, and cancellations.
+4. **Payments & Refunds (`5004`):** Razorpay Test Mode checkout, HMAC-SHA256 payment & webhook signature verification (`timingSafeEqual`), idempotent webhook processing (`WebhookEvent`), payment recovery, and automated refund initiation on cancellation.
+5. **Consultations, Family Booking & Medical Reports (`5005`, `5001`):** Dependent/family-member management and booking, GridFS PDF medical report uploads with buffer/size validation, explicit consent-gated sharing & revocation, doctor consultation workspace, prescription PDF downloads, and follow-up reminders.
+6. **AI Health Navigation (`5006`):** Groq SDK (`openai/gpt-oss-20b`) symptom guidance & specialist navigation validated by Zod schemas, deterministic backend safety layer (`safetyService.js`) with negation-aware emergency detection (`112` / Tele-MANAS / KIRAN), unsafe diagnosis/dosage filtering, and deterministic real-doctor ranking (Bayesian rating, distance, 7-day availability, experience).
 
 ## Quick Start
 
@@ -56,36 +62,37 @@ npm --prefix services/hospital-service run reconcile:ratings
 npm run dev
 ```
 
-## Razorpay Configuration (Phase 1)
+## Internal Service Authentication & Configuration
 
-1. Configure `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, and `RAZORPAY_WEBHOOK_SECRET` in `services/payment-service/.env` (never expose `RAZORPAY_KEY_SECRET` or `RAZORPAY_WEBHOOK_SECRET` to the frontend).
-2. For local webhook testing, expose port `5004` via an HTTPS tunnel (e.g., `ngrok http 5004` or `cloudflared tunnel --url http://localhost:5004`) and register `https://<your-tunnel-domain>/api/payments/webhook` in the Razorpay Dashboard.
-3. Select webhook events: `payment.authorized`, `payment.captured`, `payment.failed`, `order.paid`, `refund.processed`, `refund.failed`.
+All service-to-service calls (`/internal/...`) authenticate using the `x-internal-secret` header (`INTERNAL_SERVICE_SECRET`) so no microservice ever accesses another service's MongoDB database directly:
+- Configure `INTERNAL_SERVICE_SECRET` consistently across all 6 services.
+- Configure `GROQ_API_KEY` in `services/ai-service/.env` for AI Health Navigation.
+- Configure `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, and `RAZORPAY_WEBHOOK_SECRET` in `services/payment-service/.env` (never expose secrets to the frontend).
+- Configure Google Gmail API credentials in `services/auth-service/.env` for OTP and welcome email delivery.
 
-## Verified Reviews & Internal Service Auth
+## Automated Testing (Jest)
 
-Configure internal service-to-service communication in each service's `.env`:
-- `INTERNAL_SERVICE_SECRET` (shared secret across all microservices)
-- `APPOINTMENT_SERVICE_URL=http://localhost:5003` and `AUTH_SERVICE_URL=http://localhost:5001` in `services/hospital-service/.env`
-- `REVIEW_DISMISS_COOLDOWN_HOURS=24` (optional cooldown override for dismissed review popups)
+MediLink uses **4 approved Jest suites (20 tests total)** — 5 unit/module tests per team member:
 
-## Automated Tests
+| Team Member | Test Suite | Tests | Focus |
+| --- | --- | ---: | --- |
+| Rajatvir Pandhi | `tests/jest/rajatvir.aiSafety.test.js` | 5 | AI emergency detection, negation handling, self-harm crisis override & unsafe output filtering |
+| Simran Arora | `tests/jest/simran.discoveryAndRecords.test.js` | 5 | Locations dataset, deterministic demo seed, dependent identity, GridFS PDF validation & prescription PDF |
+| Raksham Sharma | `tests/jest/raksham.paymentSignature.test.js` | 5 | Razorpay HMAC-SHA256 payment signature generation and verification |
+| Rehat Singh Jagirdar | `tests/jest/rehat.authRbac.test.js` | 5 | JWT authentication and RBAC authorization middleware |
 
 ```bash
-# Run the 20 Jest unit tests (5 per team member)
+# Run all 4 approved Jest suites (20/20 tests)
 npm run test:jest
-
-# Run per-service test suites
-npm run test:hospital
-npm run test:appointment
-npm run test:payment
-npm run test:consultation
-npm run test:ai
 ```
+
+> Latest verified run: `Test Suites: 4 passed, 4 total | Tests: 20 passed, 20 total (12.239 s)`
 
 ## Team and Contributors
 
-- **Rajatvir Pandhi (`2410998570`)** — AI Service (`5006`), Slot Holds & Review Backend
-- **Simran Arora (`2410998585`)** — Hospital Discovery, Consultation (`5005`) & Dashboards
-- **Raksham Sharma (`24109985871`)** — Payment Service (`5004`), Razorpay & Frontend UI
-- **Rehat Singh Jagirdar (`2410998574`)** — Auth OTP/SMTP (`5001`), Slot Lifecycle & Notifications
+| Team Member | Registration No. | Main Contribution | Key Responsibilities |
+| --- | --- | --- | --- |
+| **Rajatvir Pandhi** | `2410998570` | AI Assistant, Booking Engine & Reviews | AI service (`5006`) & safety/negation layer, 10-minute slot holds & race-condition prevention, rescheduling, verified review eligibility/backend, Manage Review (view/edit/delete), rating aggregation & admin review moderation. |
+| **Simran Arora** | `2410998585` | Hospital Discovery, Medical Records & Consultation | Hospital discovery & demo seed data, family-member management & dependent booking, GridFS medical report PDF upload/sharing, doctor consultation workspace & prescription PDFs. |
+| **Raksham Sharma** | `2410998571` | Payment System & Pricing | Razorpay Test Mode integration, HMAC-SHA256 payment verification, idempotent webhooks, 3-level integer-paise pricing hierarchy, appointment cancellation/refund integration & payment recovery. |
+| **Rehat Singh Jagirdar** | `2410998574` | Authentication, Profiles, Admin UI & Notifications | OTP/Google Gmail API authentication & welcome emails, JWT/RBAC middleware, patient profiles & avatars, location context/API updates, admin dashboard & analytics, payment history & notifications/reminders. |
